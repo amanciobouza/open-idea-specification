@@ -1,0 +1,12 @@
+# OIS licensing
+
+This repository uses multiple licenses. See LICENSES/ for the full texts.
+
+- Standard, design documents, README, documentation, contribution and security guidelines: CC-BY-4.0.
+- Software, JSON schemas, SDKs, CLI, tests, build/CI configuration and Agent Skill (skills/): Apache-2.0.
+- IDEA.template.md and technical example ideas (examples/): CC0-1.0.
+- AGENTS.md: CC-BY-4.0.
+
+Unless an individual file states otherwise, these assignments apply to project-owned contributions. Third-party materials retain their own terms. This policy does not license any separate commercial platform or grant trademark rights. The license of an independently authored IDEA.md is determined by its own declaration and applicable rights, not by this repository policy.
+
+Attribution for CC-BY-4.0 material: Open Idea Specification contributors, https://github.com/amanciobouza/open-idea-specification. Indicate modifications when sharing adaptations.
