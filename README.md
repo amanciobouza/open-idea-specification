@@ -4,6 +4,14 @@ Ideas are portable. Ideas are composable. Ideas evolve.
 
 OIS is a proposed open standard for describing, sharing, composing and evolving ideas across humans, AI agents and implementation platforms. Its primary artifact is `IDEA.md`: YAML front matter and a Markdown specification. It is independent of any registry or implementation runtime.
 
-Status: experimental v0.1 draft; not yet a stable release. The full specification and reference tooling are being prepared. See [design decisions](DESIGN.md).
+Status: experimental v0.1 draft; not yet a stable release. Read the [specification](OIS-v0.1.md), [design decisions](DESIGN.md), and [Python reference SDK guide](docs/PYTHON-SDK.md). The TypeScript SDK and formal release are pending.
 
 Related platform: https://ideaasaservice.com (planned).
+
+## Licensing
+
+- Specification and documentation: [CC BY 4.0](LICENSES/CC-BY-4.0.txt).
+- SDKs, CLI, schemas, tests and Agent Skill: [Apache 2.0](LICENSES/Apache-2.0.txt).
+- Idea template and technical examples: [CC0 1.0](LICENSES/CC0-1.0.txt).
+
+See [LICENSE](LICENSE) for the scope and attribution. Independently authored ideas declare their own license.
