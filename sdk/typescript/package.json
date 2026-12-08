@@ -1,0 +1,38 @@
+{
+  "name": "@open-idea-specification/sdk",
+  "version": "0.1.0-dev.0",
+  "description": "Experimental Worker-compatible Open Idea Specification v0.1 SDK",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "files": ["dist", "cli.mjs"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "ois-ts": "./cli.mjs"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "bcp-47": "3.0.1",
+    "pako": "3.0.3",
+    "unicode-case-folding": "2.1.0",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261207.0",
+    "typescript": "5.9.3"
+  }
+}

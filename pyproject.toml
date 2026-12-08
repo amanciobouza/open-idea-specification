@@ -6,8 +6,10 @@ name = "ois-reference-sdk"
 version = "0.1.0"
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
-dependencies = ["PyYAML>=6,<7", "jsonschema>=4,<5"]
+dependencies = ["PyYAML>=6,<7", "jsonschema>=4,<5", "rfc3986-validator>=0.1,<0.2"]
 [project.scripts]
 ois = "ois.cli:main"
+[tool.setuptools]
+packages = ["ois"]
 [tool.setuptools.package-data]
 ois = ["*.json"]
