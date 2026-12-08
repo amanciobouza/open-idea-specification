@@ -118,4 +118,4 @@ Version ranges, federation, signatures, mixed licenses, automated license cleara
 - BCP 47 / RFC 5646: https://www.rfc-editor.org/rfc/rfc5646
 - Model Context Protocol: https://modelcontextprotocol.io/
 
-This draft is a proposed specification, not an adopted external standard. References are design inputs, not endorsements. The standard's own publication license and governance remain to be decided; a permissive documentation license is recommended.
+This draft is a proposed specification, not an adopted external standard. References are design inputs, not endorsements. The standard is published under CC BY 4.0; see LICENSE for the separate licensing of reference software, agent skills and examples. Governance remains to be developed.
