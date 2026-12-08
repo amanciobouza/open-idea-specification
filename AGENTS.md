@@ -1,0 +1,3 @@
+# Engineering instructions
+
+Preserve Markdown-first OIS semantics and registry independence. Import the existing normative v0.1 specification, schema and Python reference SDK before making changes. Do not silently redefine metadata or dependency semantics. Add shared positive and negative conformance fixtures for Python and TypeScript. Require safe YAML parsing, bounded archive processing, path traversal protection and reproducible dependency resolution. Never execute downloaded idea content. Do not publish a stable release or choose a project license without maintainer approval. Run tests and document remaining limitations. Keep the commercial platform separate.
