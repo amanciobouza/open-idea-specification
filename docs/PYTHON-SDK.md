@@ -1,6 +1,6 @@
 # OIS reference SDK 0.1.0 (prototype)
 
-Python 3.10+, local/offline reference implementation of the proposed Markdown-first OIS standard. Install with `python -m pip install .` in a virtual environment. Alternatively run `python -m ois.cli` from this directory with PyYAML and jsonschema installed.
+Python 3.10+, local/offline reference implementation of the proposed Markdown-first OIS standard. Install with `python -m pip install .` in a virtual environment. Alternatively run `python -m ois.cli` from this directory with the dependencies in `pyproject.toml` installed.
 
 ## Example
 

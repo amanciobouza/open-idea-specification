@@ -3,6 +3,7 @@ import hashlib, io, json, math, re, stat, zipfile
 from pathlib import Path, PurePosixPath
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
+from rfc3986_validator import validate_rfc3986
 
 class OISError(ValueError):
     pass
@@ -41,7 +42,17 @@ def load_yaml(data):
         raise OISError(f'INVALID_YAML: {e}') from e
 
 SCHEMA=json.loads(Path(__file__).with_name('idea.schema.json').read_text())
-VALIDATOR=Draft202012Validator(SCHEMA,format_checker=FormatChecker())
+FORMATS=FormatChecker()
+@FORMATS.checks('uri')
+def valid_uri(value):
+    if not isinstance(value,str): return True
+    if not validate_rfc3986(value, rule='URI'): return False
+    # The OIS HTTPS profile requires a nonempty host, not merely an authority.
+    if value.startswith('https://'):
+        authority=value[8:].split('/',1)[0].rsplit('@',1)[-1]
+        return bool(authority and not authority.startswith(':'))
+    return True
+VALIDATOR=Draft202012Validator(SCHEMA,format_checker=FORMATS)
 MAX_SIZE=32*1024*1024
 
 def safe_path(name):
@@ -93,6 +104,7 @@ def metadata(files):
     end=lines.index('---',1); require(bool('\n'.join(lines[end+1:]).strip()),'INVALID_METADATA','empty body')
     m=load_yaml('\n'.join(lines[1:end])); errors=list(VALIDATOR.iter_errors(m))
     require(not errors,'INVALID_METADATA','; '.join(e.message for e in errors))
+    require(m.get('derived_from',{}).get('id')!=m['id'],'INVALID_METADATA','a fork must have a different identity')
     aliases=[d['alias'] for d in m.get('dependencies',[])]; require(len(set(aliases))==len(aliases),'INVALID_METADATA','duplicate aliases')
     for f in m.get('assets',[])+m.get('specifications',[]): safe_path(f); require(f in files,'MISSING_FILE',f)
     for b in m.get('bindings',[]): require(b['requirement'] in m.get('requires',[]) and b['dependency'] in aliases,'CONTRACT_MISMATCH','invalid local binding')
