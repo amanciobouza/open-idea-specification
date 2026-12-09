@@ -1,5 +1,7 @@
 import { check, type Diagnostic } from './errors.js';
-import { OIS_VERSION, readPackage, yamlBytes, type Identity } from './metadata.js';
+import validateV1Bundle from '../.generated/bundle-v1.mjs';
+import { checkFormat, isOisVersion, OIS_VERSION_1_0, type OisVersion } from './format.js';
+import { readPackage, yamlBytes, type Identity } from './metadata.js';
 import {
   Budget, checkDigest, DIGEST, identity, key, MAX_RELEASES, resolveGraph, sha256, snapshot,
   type Resolution, type TrustedFetch, type TrustedRelease,
@@ -12,7 +14,7 @@ const archivePath = (digest: string) => `packages/${digest}.zip`;
 
 export interface ArchiveRecord extends Identity { sha256: string; path: string }
 export interface BundleManifest {
-  ois_version: typeof OIS_VERSION;
+  ois_version: OisVersion;
   root: ArchiveRecord;
   packages: ArchiveRecord[];
 }
@@ -82,7 +84,7 @@ export async function createBundleFromRelease(
 async function packBundle(release: BuiltRelease, budget: Budget): Promise<BuiltBundle> {
   const files = new Map([[ROOT, release.bytes]]);
   const manifest: BundleManifest = {
-    ois_version: OIS_VERSION, root: { ...identity(release.root), sha256: release.sha256, path: ROOT }, packages: [],
+    ois_version: release.root.ois_version, root: { ...identity(release.root), sha256: release.sha256, path: ROOT }, packages: [],
   };
   for (const entry of release.lock.packages) {
     const path = archivePath(entry.sha256);
@@ -124,10 +126,14 @@ export async function verifyBundle(bytes: Uint8Array, expectedSha256?: string): 
   check(manifestBytes, 'MISSING_FILE', MANIFEST, 'Missing bundle manifest');
   check(manifestBytes.length <= MAX_YAML_BYTES, 'SIZE_LIMIT', MANIFEST, 'Manifest exceeds the byte limit');
   const value = parseYaml(decode(manifestBytes, MANIFEST, 'INVALID_YAML'), MANIFEST);
+  checkFormat(value, MANIFEST);
   check(value && typeof value === 'object' && !Array.isArray(value) &&
-    Object.keys(value).length === 3 && value.ois_version === OIS_VERSION && Array.isArray(value.packages),
+    Object.keys(value).length === 3 && isOisVersion(value.ois_version) && Array.isArray(value.packages),
   'INVALID_BUNDLE', MANIFEST, 'Invalid bundle manifest');
   check(value.packages.length <= MAX_RELEASES, 'SIZE_LIMIT', MANIFEST, 'Too many package records');
+  if (value.ois_version === OIS_VERSION_1_0) {
+    check(validateV1Bundle(value), 'INVALID_BUNDLE', MANIFEST, 'Invalid 1.0 bundle manifest structure');
+  }
   const rootRecord = manifestRecord(value.root, true);
   const packages = value.packages.map(record => manifestRecord(record, false));
   const declared = new Set([MANIFEST]);
@@ -145,8 +151,11 @@ export async function verifyBundle(bytes: Uint8Array, expectedSha256?: string): 
   budget.archive(rootBytes.length);
   await checkDigest(rootBytes, rootRecord.sha256, ROOT);
   const rootFiles = readArchive(rootBytes, budget.charge);
-  check(key(readPackage(rootFiles).metadata) === key(rootRecord), 'IDENTITY_MISMATCH', ROOT,
+  const { metadata: rootMetadata } = readPackage(rootFiles);
+  check(key(rootMetadata) === key(rootRecord), 'IDENTITY_MISMATCH', ROOT,
     'Bundle manifest disagrees with root package identity');
+  check(rootMetadata.ois_version === value.ois_version, 'FORMAT_VERSION_CONFLICT', MANIFEST,
+    'Bundle manifest must use the format of its root release');
   const graph = await resolveGraph(rootFiles, requested => {
     const record = records.get(key(requested));
     return record && { bytes: files.get(record.path)!, sha256: record.sha256 };
@@ -155,5 +164,5 @@ export async function verifyBundle(bytes: Uint8Array, expectedSha256?: string): 
   if (expectedSha256 === undefined) graph.warnings.push({
     code: 'INTERNAL_INTEGRITY_ONLY', path: MANIFEST, message: 'No independently trusted bundle digest was checked.',
   });
-  return { valid: true, ...graph, manifest: { ois_version: OIS_VERSION, root: rootRecord, packages } };
+  return { valid: true, ...graph, manifest: { ois_version: value.ois_version, root: rootRecord, packages } };
 }

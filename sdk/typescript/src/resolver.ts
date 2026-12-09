@@ -1,6 +1,8 @@
 import { check, licenseWarning, OISError, type Diagnostic } from './errors.js';
+import validateV1Lock from '../.generated/lockfile-v1.mjs';
+import { checkChildFormat, checkFormat, OIS_VERSION_1_0, type OisVersion } from './format.js';
 import equal from './json-equal.js';
-import { metadataWarnings, OIS_VERSION, readPackage, type Dependency, type Identity, type Metadata } from './metadata.js';
+import { metadataWarnings, readPackage, type Dependency, type Identity, type Metadata } from './metadata.js';
 import { decode, MAX_YAML_BYTES, parseYaml } from './text.js';
 import { checkFiles, MAX_ARCHIVE_BYTES, readArchive, type Files } from './zip.js';
 
@@ -26,7 +28,7 @@ export type TrustedFetch = (identity: Readonly<Identity>) =>
 export interface ResolvedRelease extends TrustedRelease { metadata: Metadata }
 export interface LockEntry extends Identity { sha256: string; dependencies: Dependency[] }
 export interface Lockfile {
-  ois_version: typeof OIS_VERSION;
+  ois_version: OisVersion;
   root: Identity;
   packages: LockEntry[];
 }
@@ -85,7 +87,7 @@ function makeLock(root: Metadata, found: ReadonlyMap<string, ResolvedRelease>): 
   }
   collect(root);
   return {
-    ois_version: OIS_VERSION, root: identity(root),
+    ois_version: root.ois_version, root: identity(root),
     packages: [...reachable].map(k => found.get(k)!)
       .sort((a, b) => order(a.metadata.id, b.metadata.id))
       .map(pkg => ({
@@ -95,14 +97,21 @@ function makeLock(root: Metadata, found: ReadonlyMap<string, ResolvedRelease>): 
   };
 }
 
-function verifyLock(files: Files, lock: Lockfile, required: boolean): void {
+function readLock(files: Files, root: Metadata) {
   const bytes = files.get(LOCK_PATH);
-  if (!bytes) {
-    check(!required, 'LOCK_MISMATCH', LOCK_PATH, `Missing lockfile for ${lock.root.id}`);
-    return;
-  }
+  if (!bytes) return;
   check(bytes.length <= MAX_YAML_BYTES, 'SIZE_LIMIT', LOCK_PATH, 'Lockfile exceeds the byte limit');
   const actual = parseYaml(decode(bytes, LOCK_PATH, 'INVALID_YAML'), LOCK_PATH);
+  checkFormat(actual, LOCK_PATH);
+  check(actual && typeof actual === 'object' && !Array.isArray(actual) && actual.ois_version === root.ois_version,
+    'LOCK_MISMATCH', LOCK_PATH, 'Lockfile must use the format of its release');
+  if (root.ois_version === OIS_VERSION_1_0) {
+    check(validateV1Lock(actual), 'LOCK_MISMATCH', LOCK_PATH, 'Invalid 1.0 lockfile structure');
+  }
+  return actual;
+}
+
+function verifyLock(actual: unknown, lock: Lockfile): void {
   check(equal(lock, actual), 'LOCK_MISMATCH', LOCK_PATH, `Lockfile disagrees with resolved graph for ${lock.root.id}`);
 }
 
@@ -116,6 +125,7 @@ export async function resolveGraph(
   files: Files, fetchRelease: TrustedFetch | undefined, budget: Budget, publishedRoot: boolean,
 ): Promise<Resolution> {
   const { metadata: root } = readPackage(files);
+  const rootLock = readLock(files, root);
   const versions = new Map<string, string>();
   const active = new Set<string>();
   const packages = new Map<string, ResolvedRelease>();
@@ -157,12 +167,16 @@ export async function resolveGraph(
         const childFiles = readArchive(original, budget.charge);
         const { metadata } = readPackage(childFiles);
         check(key(metadata) === k, 'IDENTITY_MISMATCH', edge.id, `Expected exact release ${edge.version}`);
+        checkChildFormat(m.ois_version, metadata.ois_version, edge.id);
+        const childLock = readLock(childFiles, metadata);
         childHeight = await visit(metadata, depth + 1);
-        verifyLock(childFiles, makeLock(metadata, packages), edges(metadata).length !== 0);
+        check(childLock || !metadata.dependencies?.length, 'LOCK_MISMATCH', LOCK_PATH,
+          `Missing lockfile for ${metadata.id}`);
+        if (childLock) verifyLock(childLock, makeLock(metadata, packages));
         release = { metadata, bytes: original, sha256: expected };
         packages.set(k, release);
         heights.set(k, childHeight);
-      }
+      } else checkChildFormat(m.ois_version, release.metadata.ois_version, edge.id);
       height = Math.max(height, 1 + childHeight!);
       check(depth + height <= MAX_GRAPH_DEPTH, 'SIZE_LIMIT', edge.id, 'Dependency graph exceeds depth limit');
       children.set(edge.alias, release.metadata);
@@ -184,7 +198,9 @@ export async function resolveGraph(
 
   const heights = new Map<string, number>();
   await visit(root, 0);
+  check(rootLock || !publishedRoot || !root.dependencies?.length, 'LOCK_MISMATCH', LOCK_PATH,
+    `Missing lockfile for ${root.id}`);
   const lock = makeLock(root, packages);
-  verifyLock(files, lock, publishedRoot && edges(root).length !== 0);
+  if (rootLock) verifyLock(rootLock, lock);
   return { root, packages, lock, warnings: [...warnings, licenseWarning] };
 }

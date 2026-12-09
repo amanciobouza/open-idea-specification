@@ -22,7 +22,7 @@ class V1ProfileTests(unittest.TestCase):
         fixtures = read_json('tests/fixtures/v1-profile-schemas.json')
         validators = {}
         for name in fixtures['documents']:
-            schema = read_json(f'schemas/v1.0/{name}.schema.json')
+            schema = read_json(f'ois/schemas/v1.0/{name}.schema.json')
             Draft202012Validator.check_schema(schema)
             validators[name] = Draft202012Validator(schema, format_checker=FORMATS)
 

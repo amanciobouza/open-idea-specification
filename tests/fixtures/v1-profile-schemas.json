@@ -1,5 +1,13 @@
 {
   "documents": {
+    "idea": {
+      "ois_version": "1.0.0",
+      "id": "https://example.org/ideas/root",
+      "version": "2.0.0",
+      "name": "Example",
+      "description": "Example metadata for structural validation",
+      "license": "CC0-1.0"
+    },
     "lockfile": {
       "ois_version": "1.0.0",
       "root": { "id": "https://example.org/ideas/root", "version": "2.0.0" },
@@ -37,6 +45,8 @@
     }
   },
   "cases": [
+    { "name": "minimal 1.0 metadata", "schema": "idea", "valid": true },
+    { "name": "legacy version is not v1 metadata", "schema": "idea", "path": ["ois_version"], "value": "0.1.0", "valid": false },
     { "name": "lockfile records and transitive edge", "schema": "lockfile", "valid": true },
     { "name": "bundle manifest records", "schema": "bundle", "valid": true },
     { "name": "empty lockfile package list", "schema": "lockfile", "path": ["packages"], "value": [], "valid": true },

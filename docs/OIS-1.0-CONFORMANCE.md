@@ -1,8 +1,9 @@
 # OIS 1.0 standalone conformance — working draft
 
 This document proposes the distribution profile for OIS 1.0. It is not a
-release or a change to the [published 0.1 format](../OIS-v0.1.md). The current
-reference SDKs still produce and interpret `ois_version: 0.1.0`. The words
+release or a change to the [published 0.1 format](../OIS-v0.1.md). The
+development SDKs can read and write the 1.0 working draft when explicitly
+selected; `ois_version: 0.1.0` remains the default. The words
 MUST, SHOULD and MAY below describe the proposed requirements for 1.0.
 
 ## Scope and versioning
@@ -12,9 +13,8 @@ MUST, SHOULD and MAY below describe the proposed requirements for 1.0.
 - Markdown remains the primary artifact. The metadata, license identifiers,
   exact dependency versions, bindings and `(id, version)` identity semantics
   carry forward from 0.1, except that new 1.0 documents use
-  `ois_version: "1.0.0"`. A draft for standalone metadata and its final schema
-  will accompany the release candidate. The idea's `version` is independent of
-  `ois_version`.
+  `ois_version: "1.0.0"` and use the [draft metadata schema](../ois/schemas/v1.0/idea.schema.json).
+  The idea's `version` is independent of `ois_version`.
 - A release's lockfile has the same `ois_version` as its own `IDEA.md`. The
   outer bundle manifest has the same `ois_version` as its root release.
   Format versions MUST be checked before interpreting version-specific fields.
@@ -39,8 +39,8 @@ describe the parsed data model; they do not make a YAML parser safe.
 
 | Document | Structural schema | Checks beyond the schema |
 | --- | --- | --- |
-| `idea.lock.yaml` | [Lockfile](../schemas/v1.0/lockfile.schema.json) | Root matches `IDEA.md`. Package records cover exactly the transitive dependencies, once per ID, sorted by ID. Each record's exact version, digest and outgoing edges agree with the release; edges are sorted by unique alias. The root has no digest in its own lockfile. |
-| `bundle.yaml` | [Bundle manifest](../schemas/v1.0/bundle.schema.json) | Root identity matches the enclosed root. Each dependency path is exactly `packages/<record.sha256>.zip`. Paths and IDs are unique, with no undeclared members or unreachable releases. Enclosed ZIP bytes match the digests and the root lock agrees with the graph. |
+| `idea.lock.yaml` | [Lockfile](../ois/schemas/v1.0/lockfile.schema.json) | Root matches `IDEA.md`. Package records cover exactly the transitive dependencies, once per ID, sorted by ID. Each record's exact version, digest and outgoing edges agree with the release; edges are sorted by unique alias. The root has no digest in its own lockfile. |
+| `bundle.yaml` | [Bundle manifest](../ois/schemas/v1.0/bundle.schema.json) | Root identity matches the enclosed root. Each dependency path is exactly `packages/<record.sha256>.zip`. Paths and IDs are unique, with no undeclared members or unreachable releases. Enclosed ZIP bytes match the digests and the root lock agrees with the graph. |
 
 Schema validation MUST check URI format in addition to the patterns. The
 resolver MUST also require an HTTPS host. Compare IDs and aliases as written;
@@ -52,6 +52,8 @@ The shared [schema fixtures](../tests/fixtures/v1-profile-schemas.json)
 exercise structural validation only; their placeholder digests are not
 verification evidence. The [path fixtures](../tests/fixtures/v1-profile-paths.json)
 exercise shared behavior of the reference ZIP writers and readers.
+Shared [version fixtures](../tests/fixtures/v1-version-cases.json) check
+dispatch, supported dependencies and rejection of conflicting envelope versions.
 
 Published releases with dependencies MUST include a lockfile. A supplied
 lockfile is checked even when there are no dependencies. Root dependency
@@ -113,8 +115,8 @@ the format does not automate legal clearance.
 
 ## Before a release candidate
 
-- Freeze the 1.0 metadata schema and implement version dispatch and graph
-  verification in both SDKs, including 1.0 → 0.1 dependency and migration tests.
+- Review and freeze the 1.0 schemas and the version-dispatch implementation.
+  Add end-to-end migration fixtures for existing drafts and published releases.
 - Pin the Unicode case-folding behavior and resolve the BCP 47 validation
   policy. Add shared archive fixtures for header/descriptor boundaries,
   aggregate limits, mixed graphs and exact byte preservation.

@@ -22,7 +22,7 @@ License notice: https://creativecommons.org/publicdomain/zero/1.0/
 `)]]);
 }
 
-export async function makeGraph() {
+export async function makeGraph(rootFormat = '0.1.0') {
   const notice = encode('Attribution notice — original bytes.\r\n');
   const leafFiles = source('leaf', { provides: ['search'], license: 'CC-BY-4.0' }, new Map([
     ['ATTRIBUTION.md', notice],
@@ -36,7 +36,7 @@ export async function makeGraph() {
     bindings: [{ requirement: 'find', dependency: 'leaf', capability: 'search' }] });
   const branch = await createRelease(branchFiles, fetch);
   cache.set(id('branch'), branch);
-  const rootFiles = source('root', { dependencies: [edge('leaf', 'z-direct'), edge('branch', 'a-branch')],
+  const rootFiles = source('root', { ois_version: rootFormat, dependencies: [edge('leaf', 'z-direct'), edge('branch', 'a-branch')],
     requires: ['unbound'] });
   return { rootFiles, branchFiles, leafFiles, cache, fetch, leaf, branch, notice };
 }

@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ois:1.0:idea",
+  "title": "OIS 1.0 Open Idea metadata (working draft)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ois_version", "id", "name", "description", "version", "license"],
+  "properties": {
+    "ois_version": { "const": "1.0.0" },
+    "id": { "$ref": "#/$defs/id" },
+    "name": { "$ref": "#/$defs/nonblank" },
+    "description": { "$ref": "#/$defs/nonblank" },
+    "version": { "$ref": "#/$defs/version" },
+    "license": { "enum": ["CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0"] },
+    "type": { "$ref": "#/$defs/nonblank" },
+    "authors": { "type": "array", "items": { "$ref": "#/$defs/actor" }, "uniqueItems": true },
+    "contributors": { "type": "array", "items": { "$ref": "#/$defs/actor" }, "uniqueItems": true },
+    "tags": { "$ref": "#/$defs/uniqueText" },
+    "language": { "type": "string", "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*(?![\\s\\S])" },
+    "status": { "enum": ["concept", "draft", "specified", "implemented", "validated"] },
+    "created": { "type": "string", "format": "date" },
+    "repository": { "$ref": "#/$defs/id" },
+    "homepage": { "$ref": "#/$defs/id" },
+    "derived_from": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "relationship"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "version": { "$ref": "#/$defs/version" },
+        "relationship": { "const": "fork" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])" }
+      }
+    },
+    "assets": { "$ref": "#/$defs/uniqueText" },
+    "specifications": { "$ref": "#/$defs/uniqueText" },
+    "dependencies": {
+      "type": "array",
+      "maxItems": 512,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "version", "alias"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "version": { "$ref": "#/$defs/version" },
+          "alias": { "$ref": "#/$defs/alias" }
+        }
+      }
+    },
+    "provides": { "$ref": "#/$defs/uniqueText" },
+    "requires": { "$ref": "#/$defs/uniqueText" },
+    "bindings": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requirement", "dependency", "capability"],
+        "properties": {
+          "requirement": { "$ref": "#/$defs/nonblank" },
+          "dependency": { "$ref": "#/$defs/alias" },
+          "capability": { "$ref": "#/$defs/nonblank" }
+        }
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)+(?![\\s\\S])" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^\\s/?#]+(?:/[^\\s?#]*)?(?![\\s\\S])"
+    },
+    "version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?![\\s\\S])" },
+    "alias": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])" },
+    "nonblank": { "type": "string", "minLength": 1, "pattern": "\\S" },
+    "uniqueText": { "type": "array", "items": { "$ref": "#/$defs/nonblank" }, "uniqueItems": true },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "type"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/nonblank" },
+        "type": { "enum": ["human", "agent", "organization"] }
+      }
+    }
+  }
+}

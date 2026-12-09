@@ -5,7 +5,7 @@ import { Miniflare } from 'miniflare';
 import { makeGraph } from './helpers.mjs';
 
 test('built SDK performs resolution, Web Crypto hashing and offline verification inside workerd', async t => {
-  const graph = await makeGraph();
+  const graph = await makeGraph('1.0.0');
   const sdk = await readFile(new URL('../dist/index.js', import.meta.url), 'utf8');
   const worker = `
         import { createBundle, parseIdea, verifyBundle } from './sdk.js';
@@ -23,6 +23,7 @@ test('built SDK performs resolution, Web Crypto hashing and offline verification
             return Response.json({
               id: parseIdea(source.get('IDEA.md')).metadata.id,
               dependencies: verified.lock.packages.length,
+              format: verified.manifest.ois_version,
               nodeProcess: typeof globalThis.process,
               digest: made.sha256,
             });
@@ -59,6 +60,7 @@ test('built SDK performs resolution, Web Crypto hashing and offline verification
   const result = JSON.parse(text);
   assert.equal(result.id, 'https://example.org/ideas/root');
   assert.equal(result.dependencies, 2);
+  assert.equal(result.format, '1.0.0');
   assert.match(result.digest, /^[0-9a-f]{64}$/);
   assert.equal(result.nodeProcess, 'undefined');
 });

@@ -6,35 +6,39 @@ import { code, encode, fixture, repo, source } from './helpers.mjs';
 
 const data = fixture('idea-cases.json');
 for (const spec of data.cases) {
-  test(`shared IDEA.md: ${spec.name}`, () => {
-    const lines = data.base.split('\n').map(line => spec.replace?.[line.split(':')[0]] ?? line);
-    if (spec.extra) {
-      const extra = spec.depth ? spec.extra.replace('DEPTH', '['.repeat(spec.depth) + '0' + ']'.repeat(spec.depth)) : spec.extra;
-      lines.push(extra);
-    }
-    let text = `---\n${lines.join('\n')}\n---\n${spec.body ?? '# Résumé\n'}`;
-    if (spec.crlf) text = text.replaceAll('\n', '\r\n');
-    const bytes = spec.invalid_utf8 ? Uint8Array.from([...encode(text), 0xff]) : encode(text);
-    const files = new Map(Object.entries(spec.files ?? {}).map(([path, text]) => [path, encode(text)]));
-    files.set('IDEA.md', bytes);
-    const result = validate(files);
-    if (spec.error) {
-      assert.equal(result.valid, false);
-      assert.equal(result.errors[0].code, spec.error);
-      assert.equal(typeof result.errors[0].path, 'string');
-      assert.ok(result.errors[0].message);
-    } else {
-      assert.equal(result.valid, true, JSON.stringify(result));
-      assert.equal(result.metadata.name, 'Conformance');
-      assert.equal(parseIdea(bytes).body, spec.crlf ? '# Résumé\r\n' : '# Résumé\n');
-    }
-  });
+  for (const version of ['0.1.0', '1.0.0']) {
+    test(`shared IDEA.md ${version}: ${spec.name}`, () => {
+      const lines = data.base.replace('ois_version: 0.1.0', `ois_version: ${version}`)
+        .split('\n').map(line => spec.replace?.[line.split(':')[0]] ?? line);
+      if (spec.extra) {
+        const extra = spec.depth ? spec.extra.replace('DEPTH', '['.repeat(spec.depth) + '0' + ']'.repeat(spec.depth)) : spec.extra;
+        lines.push(extra);
+      }
+      let text = `---\n${lines.join('\n')}\n---\n${spec.body ?? '# Résumé\n'}`;
+      if (spec.crlf) text = text.replaceAll('\n', '\r\n');
+      const bytes = spec.invalid_utf8 ? Uint8Array.from([...encode(text), 0xff]) : encode(text);
+      const files = new Map(Object.entries(spec.files ?? {}).map(([path, text]) => [path, encode(text)]));
+      files.set('IDEA.md', bytes);
+      const result = validate(files);
+      if (spec.error) {
+        assert.equal(result.valid, false);
+        assert.equal(result.errors[0].code, spec.error);
+        assert.equal(typeof result.errors[0].path, 'string');
+        assert.ok(result.errors[0].message);
+      } else {
+        assert.equal(result.valid, true, JSON.stringify(result));
+        assert.equal(result.metadata.name, 'Conformance');
+        assert.equal(result.metadata.ois_version, version);
+        assert.equal(parseIdea(bytes).body, spec.crlf ? '# Résumé\r\n' : '# Résumé\n');
+      }
+    });
+  }
 }
 
 test('structured schema diagnostics and OIS version', () => {
-  const unsupported = validate(source('example', { ois_version: '1.0.0' }));
+  const unsupported = validate(source('example', { ois_version: '2.0.0' }));
   assert.deepEqual(unsupported.errors[0], {
-    code: 'UNSUPPORTED_OIS_VERSION', path: '/ois_version', message: 'must be equal to constant',
+    code: 'UNSUPPORTED_OIS_VERSION', path: '/ois_version', message: 'Unsupported OIS format version',
   });
   assert.equal(validate(source('example', { version: '1.0.0\n' })).valid, false);
   assert.equal(validate(source('example', { dependencies: [{

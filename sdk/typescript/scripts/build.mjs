@@ -6,13 +6,20 @@ import standalone from 'ajv/dist/standalone/index.js';
 import { build } from 'esbuild';
 
 const root = new URL('../../../', import.meta.url);
-const schema = JSON.parse(await readFile(new URL('ois/idea.schema.json', root), 'utf8'));
 const ajv = new Ajv2020({ code: { source: true, esm: true }, ownProperties: true });
 formats(ajv, ['uri', 'date']);
 const generated = new URL('../.generated/', import.meta.url);
 await rm('dist', { recursive: true, force: true });
 await mkdir(generated, { recursive: true });
-await writeFile(new URL('metadata.mjs', generated), standalone(ajv, ajv.compile(schema)));
+for (const [name, file] of [
+  ['metadata', 'ois/idea.schema.json'],
+  ['idea-v1', 'ois/schemas/v1.0/idea.schema.json'],
+  ['lockfile-v1', 'ois/schemas/v1.0/lockfile.schema.json'],
+  ['bundle-v1', 'ois/schemas/v1.0/bundle.schema.json'],
+]) {
+  const schema = JSON.parse(await readFile(new URL(file, root), 'utf8'));
+  await writeFile(new URL(`${name}.mjs`, generated), standalone(ajv, ajv.compile(schema)));
+}
 execFileSync(process.execPath, ['node_modules/typescript/bin/tsc'], { stdio: 'inherit' });
 const { metafile } = await build({
   entryPoints: ['src/index.ts'],
