@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:ois:1.0:idea",
-  "title": "OIS 1.0 Open Idea metadata (working draft)",
+  "title": "OIS 1.0 Open Idea metadata",
   "type": "object",
   "additionalProperties": false,
   "required": ["ois_version", "id", "name", "description", "version", "license"],

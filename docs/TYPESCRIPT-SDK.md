@@ -1,7 +1,7 @@
-# TypeScript reference SDK (experimental)
+# TypeScript reference SDK
 
-The Apache-2.0 SDK in `sdk/typescript` implements the [OIS v0.1 draft](../OIS-v0.1.md)
-and provides experimental support for the [1.0 working draft](OIS-1.0-CONFORMANCE.md).
+The Apache-2.0 SDK in `sdk/typescript` implements the [OIS 1.0 profile](OIS-1.0-CONFORMANCE.md)
+and retains [OIS 0.1](../OIS-v0.1.md) compatibility.
 The build compiles the repository's JSON Schema 2020-12 files into standalone
 validators and bundles an ESM library. The library uses byte arrays, Web Crypto and
 standard Web APIs; it does not need Node compatibility flags, the filesystem, a
@@ -50,8 +50,9 @@ async function exportIdea(source: Files, verifiedCache: ReadonlyMap<string, Trus
   returns structured diagnostics. `readPackage(files)` and `validate(files)` also
   check referenced files in a `ReadonlyMap<string, Uint8Array>`. Schema diagnostic
   paths are JSON Pointers; archive and graph diagnostics use the relevant file or ID.
-- `OIS_VERSION` remains `0.1.0`. To test the 1.0 working draft, explicitly use
-  `ois_version: "1.0.0"` in `IDEA.md` (`OIS_VERSION_1_0`). The SDK dispatches by
+- Use `ois_version: "1.0.0"` in new `IDEA.md` files (`OIS_VERSION_1_0`).
+  The older `OIS_VERSION` export still denotes `0.1.0` for preview callers.
+  The SDK dispatches by
   the document's marker. A root's lock and bundle manifest follow its format,
   and any verified 0.1 dependencies in a 1.0 bundle retain their original bytes.
 - `resolve(files, trustedFetch)` returns metadata, the transitive releases keyed by
@@ -105,18 +106,11 @@ node sdk/typescript/cli.mjs verify-bundle path/to/bundle.zip
   expansion (including the outer bundle when present). These are SDK resource
   limits, not changes to the wire format or guarantees of a particular Worker plan's
   capacity. Set tighter limits at public ingress if necessary.
-- The 1.0 draft checks RFC 5646 well-formedness offline, including grandfathered
+- OIS 1.0 checks RFC 5646 well-formedness offline, including grandfathered
   and private-use tags. The 0.1 language profile is unchanged. Neither SDK
   checks IANA membership or normalizes IDs, versions or tags. Archive name
   collisions use the same pinned Unicode 17.0.0 table as Python, without
   normalization or filesystem-specific rules.
 
-### Specification follow-up proposals (not implemented)
-
-The 0.1 Markdown and schema are unchanged. For the 1.0 review:
-
-- Define a normative interoperable ZIP feature baseline and resource profiles.
-  The current readers share a bounded stored/DEFLATE profile; its limits are SDK
-  policy, not normative ZIP requirements.
-- Specify machine-readable notice/attribution expectations if automated
-  structural checking is desired; free-form notices remain valid under v0.1.
+Free-form license notices remain valid. The SDK preserves those bytes but
+does not infer which notices or attributions are required.

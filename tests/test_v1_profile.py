@@ -1,4 +1,4 @@
-"""Validate the proposed 1.0 structures without changing the 0.1 SDK."""
+"""Validate the 1.0 structures and template alongside the legacy profile."""
 import copy
 import json
 import unittest
@@ -19,6 +19,11 @@ def read_json(path):
 
 
 class V1ProfileTests(unittest.TestCase):
+    def test_new_idea_template_uses_v1(self):
+        result = validate((ROOT / 'IDEA.template.md').read_bytes())
+        self.assertTrue(result['valid'], result)
+        self.assertEqual(result['metadata']['ois_version'], '1.0.0')
+
     def test_shared_schema_cases(self):
         fixtures = read_json('tests/fixtures/v1-profile-schemas.json')
         validators = {}

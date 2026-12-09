@@ -1,5 +1,5 @@
 ---
-ois_version: "0.1.0"
+ois_version: "1.0.0"
 id: https://example.org/ideas/your-idea
 name: Your Idea
 description: A short description.

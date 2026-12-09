@@ -1,4 +1,4 @@
-# OIS reference SDK 0.1.0 (prototype)
+# OIS Python reference SDK
 
 Python 3.10+, local/offline reference implementation of the proposed Markdown-first OIS standard. Install with `python -m pip install .` in a virtual environment. Alternatively run `python -m ois.cli` from this directory with the dependencies in `pyproject.toml` installed.
 
@@ -33,19 +33,19 @@ Markdown bytes. Paths to `IDEA.md` are evaluated in their containing package
 directory. For validation failures, the CLI exits nonzero and prints diagnostics
 with `code`, `path` and `message`.
 
-### Try the 1.0 working draft
+### New 1.0 ideas and 0.1 compatibility
 
-In the development checkout, create a draft with `ois init my-idea --id
-https://example.org/ideas/my-idea --ois-version 1.0.0`. Omitting the option
-continues to create 0.1 documents. The SDK selects the format from `IDEA.md`;
+Create a 1.0 draft with `ois init my-idea --id https://example.org/ideas/my-idea`.
+Use `--ois-version 0.1.0` only to create an explicit legacy draft. The SDK
+selects the format from `IDEA.md`;
 generated locks and bundle manifests follow the root format. A 1.0 draft may
 use already published 0.1 dependencies without rewriting their archives, but
 a 0.1 parent cannot use a 1.0 dependency. For a 0.1 draft migration, explicitly
 change the format marker, remove the old lock from that draft and regenerate
 it. To migrate a published idea, work in a new draft with a new idea version;
-do not change an existing published archive. The 1.0 draft checks RFC 5646
+do not change an existing published archive. OIS 1.0 checks RFC 5646
 syntax offline and shares the pinned ZIP path collision rules with TypeScript.
-See the [1.0 working draft](OIS-1.0-CONFORMANCE.md).
+See the [1.0 conformance profile](OIS-1.0-CONFORMANCE.md).
 
 ## Trust and limitations
 

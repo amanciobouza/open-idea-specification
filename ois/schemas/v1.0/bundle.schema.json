@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:ois:1.0:bundle",
-  "title": "OIS 1.0 bundle manifest (working draft)",
+  "title": "OIS 1.0 bundle manifest",
   "type": "object",
   "additionalProperties": false,
   "required": ["ois_version", "root", "packages"],

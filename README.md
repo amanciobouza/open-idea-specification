@@ -4,8 +4,6 @@
 
 Ideas are portable. Ideas are composable. Ideas evolve.
 
-![OIS status](https://img.shields.io/badge/OIS-experimental-orange)
-
 AI coding agents can turn specifications into software. Yet ideas are often trapped in chat histories, proprietary tools or informal documents. OIS proposes a portable, versioned format for sharing the intent, requirements and acceptance criteria behind an implementation — independently of the agent, language or platform.
 
 OIS is a proposed open standard for describing, sharing, composing and evolving ideas across humans, AI agents and implementation platforms. Its primary artifact is `IDEA.md`: YAML front matter and a Markdown specification. It is independent of any registry or implementation runtime.
@@ -23,14 +21,17 @@ OIS is a proposed open standard for describing, sharing, composing and evolving 
 2. Give your idea a unique HTTPS identifier, a version and an appropriate license. Describe its vision, requirements and acceptance criteria.
 3. Give the file to your preferred coding agent as input. Review its proposed implementation against the acceptance criteria; do not assume compliance or identical results.
 
-Explore the [address book example](examples/address-book) and [composable CRM example](examples/simple-crm).
+Explore the legacy [address book](examples/address-book) and [composable CRM](examples/simple-crm) examples to see how OIS 1.0 interoperates with 0.1 content.
 
 For local validation with the Python reference SDK, clone this repository and run in a Python 3.10+ virtual environment:
 
 ```bash
 python -m pip install .
-ois validate examples/address-book
+ois init my-idea --id https://example.org/ideas/my-idea
+ois validate my-idea
 ```
+
+Use an identifier under your control before publishing. New drafts use the 1.0 format by default; existing 0.1 packages are still readable.
 
 See the [Python SDK guide](docs/PYTHON-SDK.md) for packaging, dependency resolution and trust limitations.
 
@@ -60,9 +61,9 @@ If your project uses an OIS idea as input, you can link back using this voluntar
 
 ## Status and technical resources
 
-Status: experimental v0.1 draft; not yet a stable release. Read the [specification](OIS-v0.1.md), [design decisions](DESIGN.md), and reference SDK guides for [Python](docs/PYTHON-SDK.md) and [TypeScript / Workers](docs/TYPESCRIPT-SDK.md).
+Read the [OIS 1.0 specification](OIS-v1.0.md), [conformance profile](docs/OIS-1.0-CONFORMANCE.md), [compatibility policy](docs/COMPATIBILITY.md), and reference SDK guides for [Python](docs/PYTHON-SDK.md) and [TypeScript / Workers](docs/TYPESCRIPT-SDK.md). The [0.1 specification](OIS-v0.1.md) remains available for legacy documents.
 
-The [1.0 standalone conformance profile](docs/OIS-1.0-CONFORMANCE.md) is a working draft. The development SDKs support it as an explicit opt-in for testing. It is not a stable release, and 0.1 remains the default.
+See [GitHub Releases](https://github.com/amanciobouza/open-idea-specification/releases) for the latest published version. Release candidates and untagged commits are not stable releases. See the [changelog](CHANGELOG.md) and [release checklist](docs/RELEASE.md).
 
 Related platform: https://ideaasaservice.com (planned).
 
