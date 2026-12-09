@@ -58,8 +58,10 @@ async function exportIdea(source: Files, verifiedCache: ReadonlyMap<string, Trus
   fetched bytes. The SDK verifies it before reading the ZIP and never follows URLs.
 - `createRelease` builds a root ZIP from draft files, generating the lockfile when
   needed. `verifyRelease` checks a published root against a trusted digest and
-  validates its whole graph and lock. `createBundle` adds the root ZIP and original
-  dependency ZIPs to a deterministic offline bundle. `verifyBundle` validates an
+  validates its whole graph and lock. `createBundle` packages draft files and original
+  dependency ZIPs in a deterministic offline bundle. `createBundleFromRelease(bytes,
+  expectedSha256, trustedFetch)` verifies a published root and keeps its original ZIP
+  bytes too. `verifyBundle` validates an
   offline bundle, with an optional independently trusted digest for the outer ZIP.
   New lockfiles and manifests are written as JSON, a subset of YAML 1.2.
 - `readArchive` and `writeArchive` work on in-memory ZIPs. They do not extract
@@ -98,11 +100,9 @@ node sdk/typescript/cli.mjs verify-bundle path/to/bundle.zip
   expansion (including the outer bundle when present). These are SDK resource
   limits, not changes to the wire format or guarantees of a particular Worker plan's
   capacity. Set tighter limits at public ingress if necessary.
-- BCP 47 grammar and duplicate subtags are checked within the normative schema's
-  lexical profile; IANA registry membership is not checked offline. The Python
-  prototype currently checks only the schema profile. Neither SDK normalizes IDs
-  or versions. A published root can be verified as-is, but the TypeScript bundle
-  builder accepts draft files, not a prebuilt root ZIP.
+- BCP 47 grammar is checked within the normative schema's lexical profile;
+  IANA registry membership is not checked offline. Neither SDK normalizes IDs
+  or versions. See [standalone conformance](CONFORMANCE.md) for the shared checks.
 
 ### Specification follow-up proposals (not implemented)
 
@@ -111,8 +111,8 @@ The normative Markdown and schema are unchanged. For a future spec discussion:
 - Decide whether the schema should admit private-use-only and grandfathered
   language tags that its current pattern excludes, and define what an offline
   BCP 47 registry check should require.
-- Define an interoperable ZIP feature baseline and shared resource profiles.
-  Python accepts some ZIP features the bounded TypeScript reader intentionally
-  rejects; those features are not covered by the interoperability guarantee.
+- Define a normative interoperable ZIP feature baseline and resource profiles.
+  The current readers share a bounded stored/DEFLATE profile; its limits are SDK
+  policy, not normative ZIP requirements.
 - Specify machine-readable notice/attribution expectations if automated
   structural checking is desired; free-form notices remain valid under v0.1.

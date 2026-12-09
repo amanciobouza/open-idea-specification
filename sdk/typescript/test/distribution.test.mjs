@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  createBundle, createRelease, readArchive, resolve, sha256, verifyBundle, verifyRelease, writeArchive,
+  createBundle, createBundleFromRelease, createRelease, readArchive, resolve, sha256, verifyBundle, verifyRelease, writeArchive,
 } from '../dist/index.js';
-import { code, decode, edge, encode, id, makeGraph, source, unverifiedRelease } from './helpers.mjs';
+import { code, decode, edge, encode, fixture, id, makeGraph, source, unverifiedRelease } from './helpers.mjs';
 
 test('resolves exact versions once, sorts the lock, preserves original package and notice bytes', async () => {
   const graph = await makeGraph();
@@ -32,7 +32,31 @@ test('resolves exact versions once, sorts the lock, preserves original package a
   assert.deepEqual((await createBundle(graph.rootFiles, graph.fetch)).bytes, bundle.bytes);
   assert.equal((await verifyBundle(bundle.bytes)).warnings.at(-1).code, 'INTERNAL_INTEGRITY_ONLY');
   assert.deepEqual((await verifyRelease(files.get('packages/root.zip'), bundle.manifest.root.sha256, graph.fetch)).lock, offline.lock);
+  const repacked = await createBundleFromRelease(files.get('packages/root.zip'), bundle.manifest.root.sha256, graph.fetch);
+  assert.deepEqual(repacked.bytes, bundle.bytes);
 });
+
+for (const spec of fixture('bundle-cases.json')) {
+  test(`shared bundle: ${spec.name}`, async () => {
+    const graph = await makeGraph();
+    const bundle = await createBundle(graph.rootFiles, graph.fetch);
+    const files = readArchive(bundle.bytes);
+    const manifest = structuredClone(bundle.manifest);
+    const first = manifest.packages[0];
+    switch (spec.operation) {
+      case 'missing': files.delete(first.path); break;
+      case 'undeclared': files.set('unexpected.txt', encode('Unlisted')); break;
+      case 'duplicate': manifest.packages.push(first); break;
+      case 'root-path': manifest.root.path = 'packages/other.zip'; break;
+      case 'mismatch': files.set(first.path, encode('Not the expected bytes')); break;
+    }
+    files.set('bundle.yaml', encode(JSON.stringify(manifest)));
+    const bytes = writeArchive(files);
+    const expected = spec.operation === 'outer-digest' ? '0'.repeat(64) : await sha256(bytes);
+    if (spec.error) await assert.rejects(verifyBundle(bytes, expected), code(spec.error));
+    else assert.equal((await verifyBundle(bytes, expected)).valid, true);
+  });
+}
 
 test('rejects missing, inaccessible, substituted, and corrupt releases before parsing', async () => {
   const root = source('root', { dependencies: [edge('leaf')] });

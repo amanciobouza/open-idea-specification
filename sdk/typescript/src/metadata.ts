@@ -1,7 +1,7 @@
 import { parse as parseLanguage } from 'bcp-47';
 import validateSchema from '../.generated/metadata.mjs';
 import { check, licenseWarning, OISError, type Diagnostic } from './errors.js';
-import { decode, encode, MAX_IDEA_BYTES, parseYaml } from './text.js';
+import { decode, encode, MAX_IDEA_BYTES, MAX_YAML_BYTES, parseYaml } from './text.js';
 import { checkFiles, safePath, type Files } from './zip.js';
 
 export const OIS_VERSION = '0.1.0' as const;
@@ -136,7 +136,35 @@ export function metadataWarnings(m: Metadata, path: string): Diagnostic[] {
   }];
 }
 
-export function yamlBytes(value: unknown): Uint8Array<ArrayBuffer> {
-  // JSON is a YAML 1.2 subset; serialization order is set by the callers.
-  return encode(JSON.stringify(value, null, 2) + '\n');
+export function yamlBytes(value: unknown, path: string): Uint8Array<ArrayBuffer> {
+  // These internal documents contain only bounded-depth JSON-compatible data.
+  // Enforce the byte budget incrementally, before joining the complete document.
+  const parts: string[] = [];
+  let size = 0;
+  function append(part: string) {
+    size += encode(part).length;
+    check(size <= MAX_YAML_BYTES, 'SIZE_LIMIT', path, 'Generated YAML exceeds the byte limit');
+    parts.push(part);
+  }
+  function write(item: unknown) {
+    if (Array.isArray(item)) {
+      append('[');
+      item.forEach((child, index) => { if (index) append(','); write(child); });
+      append(']');
+    } else if (item && typeof item === 'object') {
+      append('{');
+      Object.entries(item).forEach(([key, child], index) => {
+        if (index) append(',');
+        append(JSON.stringify(key));
+        append(':');
+        write(child);
+      });
+      append('}');
+    } else {
+      append(JSON.stringify(item));
+    }
+  }
+  write(value);
+  append('\n');
+  return encode(parts.join(''));
 }

@@ -16,9 +16,34 @@ ois verify-bundle crm-bundle.zip
 
 Use `ois --help` for commands. Set `--cache PATH` before the subcommand. `pull` reads an exact release from the local cache using a full HTTPS idea ID and `--version`. `tree` outputs the graph as JSON, not an ASCII tree. `init` requires a globally unique HTTPS `--id`. Use dedicated package directories; local packaging includes all regular files under the source directory, so do not place secrets or output ZIPs there. Output files are not overwritten. 
 
+Use `ois verify-release release.zip --sha256 <trusted-digest>` to check a
+published root and its cached dependencies. `ois bundle release.zip --sha256
+<trusted-digest> --output bundle.zip` preserves that root's exact ZIP bytes
+instead of packaging a draft. `ois verify-bundle bundle.zip --sha256
+<trusted-digest>` also checks an independently trusted outer digest.
+
+The library `resolve(files, fetch)` callback receives the exact `(id, version)`
+and must return `TrustedRelease(bytes, sha256)` or `None`. Raw archive bytes
+are no longer accepted from this callback. The expected digest comes from
+trusted release metadata or a previously trusted lock, not the downloaded bytes.
+`verify_release` and `bundle_from_release` accept either a ZIP path or immutable
+bytes. `validate` returns a structured result with `valid`, `errors` and
+`warnings`; it accepts a path, an in-memory file mapping, or raw standalone
+Markdown bytes. Paths to `IDEA.md` are evaluated in their containing package
+directory. For validation failures, the CLI exits nonzero and prints diagnostics
+with `code`, `path` and `message`.
+
 ## Trust and limitations
 
-The local cache index must be trusted. No network retrieval, remote publication, fork workflow, REST or MCP implementation. Bundle verification establishes internal integrity, not publisher authenticity. The caller of the SDK resolver must provide a trusted fetch function. License/attribution and semantic quality are not automatically verified; review before distributing. This prototype does not claim full OIS conformance or production security. Archive size and entry limits are conservative; no network is used. Lockfile and bundle standalone JSON schemas remain deferred. Published archives should be preserved byte-for-byte; release/bundle currently build the root from local source and are intended for draft packaging, not rebundling a published root. Cache index updates are not concurrency-safe. The reference SDK is licensed under Apache-2.0. The standard and examples have separate licenses; see the repository LICENSE.
+The local cache index and filesystem must be trusted. Use a dedicated cache
+with a single writer, and do not package directories another user or process
+can modify concurrently. A custom fetch callback must enforce its own host
+policy, download size and timeouts before returning bytes to the SDK. The SDK
+does not retrieve releases over the network, extract uploaded archives, or
+implement the registry profile. See [standalone conformance](CONFORMANCE.md)
+for covered checks and remaining trust, legal and interoperability limits.
+The reference SDK is Apache-2.0; see the repository `LICENSE` for the separate
+terms for specifications and examples.
 
 ## Tests
 

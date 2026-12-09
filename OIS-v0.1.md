@@ -106,7 +106,7 @@ Structural checks: front matter parsing, schema validity, nonempty Markdown, pat
 
 ## 13. Deferred work
 
-Version ranges, federation, signatures, mixed licenses, automated license clearance, semantic integration, payments and hosted execution are deferred. Reference validator, lockfile and bundle schemas, resolver, OpenAPI and MCP implementation remain to be built. The schema is tested on metadata fixtures only; it does not implement YAML safety, graph resolution or archive validation.
+Version ranges, federation, signatures, mixed licenses, automated license clearance, semantic integration, payments and hosted execution are deferred. Standalone schemas for lockfiles and bundle manifests, and the registry OpenAPI and MCP implementations, are also deferred. The [Python](docs/PYTHON-SDK.md) and [TypeScript](docs/TYPESCRIPT-SDK.md) reference tools validate metadata, resolve graphs and verify archives and bundles. The metadata schema alone does not implement those checks. See the [standalone conformance notes](docs/CONFORMANCE.md) for coverage and limitations.
 
 ## 14. References
 

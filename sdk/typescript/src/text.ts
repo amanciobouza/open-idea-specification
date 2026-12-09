@@ -34,6 +34,7 @@ export function parseYaml(text: string, path: string): Json {
       valid(!node.tag && !('anchor' in node && node.anchor), 'Tags, anchors and aliases are forbidden');
       if (isScalar(node)) {
         const value = String(node.value ?? '');
+        valid(!/\p{Surrogate}/u.test(value), 'Expected Unicode scalar values');
         if (node.type === 'PLAIN') {
           if (value === 'null') return null;
           if (value === 'true' || value === 'false') return value === 'true';
