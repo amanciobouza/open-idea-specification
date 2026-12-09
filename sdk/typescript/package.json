@@ -1,7 +1,7 @@
 {
   "name": "@open-idea-specification/sdk",
-  "version": "0.1.0-dev.0",
-  "description": "Experimental Worker-compatible Open Idea Specification v0.1 SDK",
+  "version": "1.0.0",
+  "description": "Worker-compatible reference SDK for the Open Idea Specification",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
