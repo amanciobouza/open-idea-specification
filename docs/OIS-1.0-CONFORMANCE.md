@@ -140,14 +140,19 @@ separate from network policy, download limits and timeouts. Never execute
 content. Unknown or insufficient rights MUST be surfaced to the redistributor;
 the format does not automate legal clearance.
 
-## Before a release candidate
+## Release gates
+
+Before a release candidate:
 
 - Review and freeze the 1.0 schemas and the version-dispatch implementation.
   Confirm the language and Unicode rules against real documents in the pilot.
 - Expand shared archive fixtures for header/descriptor boundaries and aggregate
   limits. Existing interoperability cases cover mixed graphs and exact byte
   preservation, and migration tests cover replacing stale draft locks.
-- Document the 1.x compatibility and change policy; run an independent
-  security review and bounded fuzzing of parser and graph inputs.
-- Exercise the RC with an external pilot; verify all required CI on the
-  candidate commit before publishing a stable release.
+- Review the proposed [1.x compatibility and change policy](COMPATIBILITY.md)
+  and run an independent security review. Run the
+  [bounded, seeded conformance tests](CONFORMANCE.md#bounded-generated-tests)
+  in both SDKs.
+
+Before the stable release, exercise the release candidate with an external
+pilot and verify all required CI on the actual release commit.
