@@ -1,0 +1,11 @@
+[
+  { "name": "relative paths and Unicode names", "paths": ["IDEA.md", "specifications/Grundlagen.md", "assets/Résumé.txt"] },
+  { "name": "shared implied parent directory", "paths": ["assets/a.txt", "assets/b.txt"] },
+  { "name": "full case folding", "paths": ["assets/Straße/a.txt", "assets/STRASSE/b.txt"], "error": "UNSAFE_PATH" },
+  { "name": "file cannot be an implied directory", "paths": ["assets", "assets/a.txt"], "error": "UNSAFE_PATH" },
+  { "name": "absolute name", "paths": ["/assets/a.txt"], "error": "UNSAFE_PATH" },
+  { "name": "dot segment", "paths": ["assets/./a.txt"], "error": "UNSAFE_PATH" },
+  { "name": "parent segment", "paths": ["assets/../a.txt"], "error": "UNSAFE_PATH" },
+  { "name": "backslash", "paths": ["assets\\a.txt"], "error": "UNSAFE_PATH" },
+  { "name": "ASCII control character", "paths": ["assets/a\n.txt"], "error": "UNSAFE_PATH" }
+]

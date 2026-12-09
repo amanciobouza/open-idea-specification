@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ois:1.0:bundle",
+  "title": "OIS 1.0 bundle manifest (working draft)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ois_version", "root", "packages"],
+  "properties": {
+    "ois_version": { "const": "1.0.0" },
+    "root": {
+      "allOf": [
+        { "$ref": "#/$defs/record" },
+        { "type": "object", "properties": { "path": { "const": "packages/root.zip" } } }
+      ]
+    },
+    "packages": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "allOf": [
+          { "$ref": "#/$defs/record" },
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^packages/[0-9a-f]{64}\\.zip(?![\\s\\S])"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "sha256", "path"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://[^\\s/?#]+(?:/[^\\s?#]*)?(?![\\s\\S])"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?![\\s\\S])"
+        },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])" },
+        "path": { "type": "string" }
+      }
+    }
+  }
+}
