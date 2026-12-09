@@ -1,0 +1,53 @@
+"""Validate the proposed 1.0 structures without changing the 0.1 SDK."""
+import copy
+import json
+import unittest
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+
+from ois.archive import read_zip, zip_bytes
+from ois.core import FORMATS
+from ois.errors import OISError
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read_json(path):
+    return json.loads((ROOT / path).read_text(encoding='utf-8'))
+
+
+class V1ProfileTests(unittest.TestCase):
+    def test_shared_schema_cases(self):
+        fixtures = read_json('tests/fixtures/v1-profile-schemas.json')
+        validators = {}
+        for name in fixtures['documents']:
+            schema = read_json(f'schemas/v1.0/{name}.schema.json')
+            Draft202012Validator.check_schema(schema)
+            validators[name] = Draft202012Validator(schema, format_checker=FORMATS)
+
+        for case in fixtures['cases']:
+            with self.subTest(case=case['name']):
+                schema = case['schema']
+                document = copy.deepcopy(fixtures['documents'][schema])
+                if 'path' in case:
+                    parent = document
+                    for part in case['path'][:-1]:
+                        parent = parent[part]
+                    key = case['path'][-1]
+                    if case.get('remove'):
+                        del parent[key]
+                    else:
+                        parent[key] = case['value']
+                self.assertEqual(validators[schema].is_valid(document), case['valid'])
+
+    def test_shared_zip_path_cases(self):
+        for case in read_json('tests/fixtures/v1-profile-paths.json'):
+            with self.subTest(case=case['name']):
+                files = {path: path.encode('utf-8') for path in case['paths']}
+                if 'error' in case:
+                    with self.assertRaises(OISError) as result:
+                        zip_bytes(files)
+                    self.assertEqual(result.exception.diagnostic['code'], case['error'])
+                else:
+                    self.assertEqual(read_zip(zip_bytes(files)), files)

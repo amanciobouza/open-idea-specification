@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ois:1.0:lockfile",
+  "title": "OIS 1.0 lockfile (working draft)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ois_version", "root", "packages"],
+  "properties": {
+    "ois_version": { "const": "1.0.0" },
+    "root": { "$ref": "#/$defs/identity" },
+    "packages": {
+      "type": "array",
+      "maxItems": 128,
+      "items": { "$ref": "#/$defs/package" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^\\s/?#]+(?:/[^\\s?#]*)?(?![\\s\\S])"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?![\\s\\S])"
+    },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])" },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "version": { "$ref": "#/$defs/version" }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "alias"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "version": { "$ref": "#/$defs/version" },
+        "alias": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])" }
+      }
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "sha256", "dependencies"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "version": { "$ref": "#/$defs/version" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "dependencies": {
+          "type": "array",
+          "maxItems": 512,
+          "items": { "$ref": "#/$defs/dependency" }
+        }
+      }
+    }
+  }
+}

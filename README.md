@@ -6,6 +6,8 @@ OIS is a proposed open standard for describing, sharing, composing and evolving 
 
 Status: experimental v0.1 draft; not yet a stable release. Read the [specification](OIS-v0.1.md), [design decisions](DESIGN.md), and reference SDK guides for [Python](docs/PYTHON-SDK.md) and [TypeScript / Workers](docs/TYPESCRIPT-SDK.md).
 
+The [1.0 standalone conformance profile](docs/OIS-1.0-CONFORMANCE.md) is a working draft for review, not yet implemented by the reference SDKs.
+
 Related platform: https://ideaasaservice.com (planned).
 
 ## Licensing

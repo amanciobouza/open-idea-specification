@@ -1,0 +1,61 @@
+{
+  "documents": {
+    "lockfile": {
+      "ois_version": "1.0.0",
+      "root": { "id": "https://example.org/ideas/root", "version": "2.0.0" },
+      "packages": [
+        {
+          "id": "https://example.org/ideas/branch",
+          "version": "1.0.0",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "dependencies": [{ "id": "https://example.org/ideas/leaf", "version": "1.2.0", "alias": "leaf" }]
+        },
+        {
+          "id": "https://example.org/ideas/leaf",
+          "version": "1.2.0",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "dependencies": []
+        }
+      ]
+    },
+    "bundle": {
+      "ois_version": "1.0.0",
+      "root": {
+        "id": "https://example.org/ideas/root",
+        "version": "2.0.0",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "path": "packages/root.zip"
+      },
+      "packages": [
+        {
+          "id": "https://example.org/ideas/branch",
+          "version": "1.0.0",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "path": "packages/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.zip"
+        }
+      ]
+    }
+  },
+  "cases": [
+    { "name": "lockfile records and transitive edge", "schema": "lockfile", "valid": true },
+    { "name": "bundle manifest records", "schema": "bundle", "valid": true },
+    { "name": "empty lockfile package list", "schema": "lockfile", "path": ["packages"], "value": [], "valid": true },
+    { "name": "empty bundle package list", "schema": "bundle", "path": ["packages"], "value": [], "valid": true },
+    { "name": "legacy version is not a v1 lockfile", "schema": "lockfile", "path": ["ois_version"], "value": "0.1.0", "valid": false },
+    { "name": "future version is not a v1 manifest", "schema": "bundle", "path": ["ois_version"], "value": "2.0.0", "valid": false },
+    { "name": "idea version is an exact stable version", "schema": "bundle", "path": ["root", "version"], "value": "1.0.0-rc.1", "valid": false },
+    { "name": "dependency version cannot be a range", "schema": "lockfile", "path": ["packages", 0, "dependencies", 0, "version"], "value": "^1.0.0", "valid": false },
+    { "name": "dependency alias is lowercase", "schema": "lockfile", "path": ["packages", 0, "dependencies", 0, "alias"], "value": "Uppercase", "valid": false },
+    { "name": "alias cannot end in a newline", "schema": "lockfile", "path": ["packages", 0, "dependencies", 0, "alias"], "value": "leaf\n", "valid": false },
+    { "name": "lockfile references require HTTPS", "schema": "lockfile", "path": ["root", "id"], "value": "http://example.org/ideas/root", "valid": false },
+    { "name": "identified release cannot use a query", "schema": "bundle", "path": ["root", "id"], "value": "https://example.org/ideas/root?draft=1", "valid": false },
+    { "name": "invalid URI escape", "schema": "bundle", "path": ["root", "id"], "value": "https://example.org/%2F%GG", "valid": false },
+    { "name": "lockfile root cannot contain a digest", "schema": "lockfile", "path": ["root", "sha256"], "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "valid": false },
+    { "name": "missing outgoing edges", "schema": "lockfile", "path": ["packages", 0, "dependencies"], "remove": true, "valid": false },
+    { "name": "bundle root has a fixed path", "schema": "bundle", "path": ["root", "path"], "value": "packages/other.zip", "valid": false },
+    { "name": "dependency cannot use the root path", "schema": "bundle", "path": ["packages", 0, "path"], "value": "packages/root.zip", "valid": false },
+    { "name": "missing manifest packages field", "schema": "bundle", "path": ["packages"], "remove": true, "valid": false },
+    { "name": "digest is lowercase hex", "schema": "bundle", "path": ["root", "sha256"], "value": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC", "valid": false },
+    { "name": "dependency path matching the exact record digest needs a semantic check", "schema": "bundle", "path": ["packages", 0, "path"], "value": "packages/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.zip", "valid": true }
+  ]
+}
