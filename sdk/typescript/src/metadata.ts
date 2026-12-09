@@ -1,16 +1,17 @@
 import { parse as parseLanguage } from 'bcp-47';
-import validateSchema from '../.generated/metadata.mjs';
+import validateLegacy from '../.generated/metadata.mjs';
+import validateV1 from '../.generated/idea-v1.mjs';
 import { check, licenseWarning, OISError, type Diagnostic } from './errors.js';
+import { checkFormat, OIS_VERSION_1_0, type OisVersion } from './format.js';
 import { decode, encode, MAX_IDEA_BYTES, MAX_YAML_BYTES, parseYaml } from './text.js';
 import { checkFiles, safePath, type Files } from './zip.js';
 
-export const OIS_VERSION = '0.1.0' as const;
 export interface Identity { id: string; version: string }
 export interface Dependency extends Identity { alias: string }
 export interface Actor { id: string; name: string; type: 'human' | 'agent' | 'organization' }
 export interface Binding { requirement: string; dependency: string; capability: string }
 export interface Metadata extends Identity {
-  ois_version: typeof OIS_VERSION;
+  ois_version: OisVersion;
   name: string;
   description: string;
   license: 'CC0-1.0' | 'CC-BY-4.0' | 'CC-BY-SA-4.0';
@@ -49,7 +50,10 @@ export function parseIdea(bytes: Uint8Array): IdeaDocument {
   const body = rest.slice(end.index + end[0].length);
   check(body.trim(), 'INVALID_METADATA', 'IDEA.md', 'Empty Markdown body');
   const value = parseYaml(rest.slice(0, end.index + (end[0][0] === '\n' ? 1 : 0)), 'IDEA.md');
+  checkFormat(value, '/ois_version');
+  let validateSchema = validateLegacy;
   if (value && typeof value === 'object' && !Array.isArray(value)) {
+    if (value.ois_version === OIS_VERSION_1_0) validateSchema = validateV1;
     // The schema's deep uniqueItems checks are quadratic for object arrays.
     for (const field of ['authors', 'contributors', 'dependencies', 'bindings']) {
       const fieldValue = value[field];
@@ -64,8 +68,7 @@ export function parseIdea(bytes: Uint8Array): IdeaDocument {
         ? error.instancePath + '/' + field.replaceAll('~', '~0').replaceAll('/', '~1')
         : error.instancePath;
       return {
-        code: path === '/ois_version' && error.keyword === 'const'
-          ? 'UNSUPPORTED_OIS_VERSION' : 'INVALID_METADATA',
+        code: 'INVALID_METADATA',
         path,
         message: error.message ?? error.keyword,
       };

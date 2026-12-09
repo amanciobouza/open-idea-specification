@@ -17,6 +17,8 @@ from .archive import MAX_ENTRIES, MAX_SIZE, Paths, check_files, is_reparse, read
 from .errors import OISError, diagnostic, require
 
 OIS_VERSION = '0.1.0'
+OIS_VERSION_1_0 = '1.0.0'
+OIS_VERSIONS = (OIS_VERSION, OIS_VERSION_1_0)
 MAX_IDEA_BYTES = 4 * 1024 * 1024
 MAX_YAML_BYTES = 1_000_000
 MAX_RELEASES = 128
@@ -103,6 +105,13 @@ def valid_uri(value):
         return bool(authority and not authority.startswith(':'))
     return True
 VALIDATOR = Draft202012Validator(SCHEMA, format_checker=FORMATS)
+V1_VALIDATORS = {
+    name: Draft202012Validator(
+        json.loads((Path(__file__).parent / 'schemas' / 'v1.0' / f'{name}.schema.json').read_text(encoding='utf-8')),
+        format_checker=FORMATS,
+    )
+    for name in ('idea', 'lockfile', 'bundle')
+}
 STABLE_VERSION = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
 ALIAS = re.compile(r'[a-z][a-z0-9-]*')
 NAMESPACE = re.compile(r'[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+')
@@ -129,6 +138,18 @@ def language_syntax(tag):
     variants = match[1].split('-')[1:]
     singletons = [part for part in match[2].split('-') if len(part) == 1]
     return len(variants) == len(set(variants)) and len(singletons) == len(set(singletons))
+
+
+def check_format(document, path):
+    # Keep missing markers as structural errors, but never fall back for an explicit unknown value.
+    if isinstance(document, dict) and 'ois_version' in document:
+        require(document['ois_version'] in OIS_VERSIONS, 'UNSUPPORTED_OIS_VERSION', 'Unsupported OIS format version', path)
+
+
+def check_child_format(parent, child):
+    require(parent['ois_version'] != OIS_VERSION or child['ois_version'] == OIS_VERSION,
+            'FORMAT_VERSION_CONFLICT', 'A 0.1 release cannot depend on a newer format', child['id'])
+
 
 def read_source(path):
     p = Path(path)
@@ -179,16 +200,19 @@ def parse_idea(data):
     require(body.strip(), 'INVALID_METADATA', 'Empty Markdown body', 'IDEA.md')
     front = rest[:end.start() + (end[0].startswith('\n'))]
     m = load_yaml(front, 'IDEA.md')
+    check_format(m, '/ois_version')
+    validator = VALIDATOR
     if isinstance(m, dict):
+        if m.get('ois_version') == OIS_VERSION_1_0:
+            validator = V1_VALIDATORS['idea']
         for field in ('authors', 'contributors', 'dependencies', 'bindings'):
             items = m.get(field)
             require(not isinstance(items, list) or len(items) <= 512,
                     'SIZE_LIMIT', 'Metadata array exceeds limit', '/' + field)
-    error = next(VALIDATOR.iter_errors(m), None)
+    error = next(validator.iter_errors(m), None)
     if error:
         pointer = ''.join('/' + str(x).replace('~', '~0').replace('/', '~1') for x in error.absolute_path)
-        code = 'UNSUPPORTED_OIS_VERSION' if pointer == '/ois_version' and error.validator == 'const' else 'INVALID_METADATA'
-        raise OISError(code, error.message, pointer)
+        raise OISError('INVALID_METADATA', error.message, pointer)
     require(STABLE_VERSION.fullmatch(m['version']), 'INVALID_METADATA', 'Expected exact stable SemVer', '/version')
     parent = m.get('derived_from')
     if parent:
@@ -255,6 +279,7 @@ def resolve(files, fetch=None):
 
 def _resolve(files, fetch, budget, published=False):
     root = metadata(files)
+    root_lock = read_lock(files, root)
     versions, visiting, found, heights, hashes = {}, set(), {}, {}, {}
     warnings, edge_count = [], 0
 
@@ -290,9 +315,16 @@ def _resolve(files, fetch, budget, published=False):
                 f = read_zip(data, budget.charge)
                 child = metadata(f)
                 require(key(child) == dk, 'IDENTITY_MISMATCH', f'Expected release {dk[1]}', dk[0])
+                check_child_format(m, child)
+                child_lock = read_lock(f, child)
                 child_height = visit(child, depth + 1)
-                verify_lock(f, lock_for(child, found, hashes), bool(edges(child)))
+                require(child_lock is not None or not child.get('dependencies'),
+                        'LOCK_MISMATCH', 'Missing published lockfile', LOCK)
+                if child_lock is not None:
+                    verify_lock(child_lock, lock_for(child, found, hashes))
                 found[dk], heights[dk], hashes[dk] = (child, data), child_height, expected
+            else:
+                check_child_format(m, found[dk][0])
             height = max(height, 1 + heights[dk])
             require(depth + height <= MAX_GRAPH_DEPTH, 'SIZE_LIMIT', 'Dependency graph exceeds depth limit', dk[0])
             children[d['alias']] = found[dk][0]
@@ -308,7 +340,10 @@ def _resolve(files, fetch, budget, published=False):
         return height
 
     visit(root, 0)
-    verify_lock(files, lock_for(root, found, hashes), published and bool(edges(root)))
+    require(root_lock is not None or not published or not root.get('dependencies'),
+            'LOCK_MISMATCH', 'Missing published lockfile', LOCK)
+    if root_lock is not None:
+        verify_lock(root_lock, lock_for(root, found, hashes))
     return root, found, warnings
 
 
@@ -347,17 +382,26 @@ def lock_for(root,found,hashes=None):
             k=key(d)
             if k not in reachable: reachable.add(k); collect(found[k][0])
     collect(root)
-    return {'ois_version': OIS_VERSION, 'root': identity(root), 'packages': [
+    return {'ois_version': root['ois_version'], 'root': identity(root), 'packages': [
         dict(identity(found[k][0]), sha256=hashes[k] if hashes is not None else digest(found[k][1]),
              dependencies=edges(found[k][0])) for k in sorted(reachable)
     ]}
 
 
-def verify_lock(files, expected, required):
+def read_lock(files, root):
     if LOCK not in files:
-        require(not required, 'LOCK_MISMATCH', 'Missing published lockfile', LOCK)
-        return
+        return None
     actual = load_yaml(files[LOCK], LOCK)
+    check_format(actual, LOCK)
+    require(isinstance(actual, dict) and actual.get('ois_version') == root['ois_version'],
+            'LOCK_MISMATCH', 'Lockfile must use the format of its release', LOCK)
+    if root['ois_version'] == OIS_VERSION_1_0:
+        error = next(V1_VALIDATORS['lockfile'].iter_errors(actual), None)
+        require(error is None, 'LOCK_MISMATCH', 'Invalid 1.0 lockfile structure', LOCK)
+    return actual
+
+
+def verify_lock(actual, expected):
     require(actual == expected, 'LOCK_MISMATCH', 'Lockfile disagrees with resolved graph', LOCK)
 
 
@@ -455,7 +499,7 @@ def bundle_from_release(source, expected_sha256, fetch=None):
 
 
 def _bundle(data, root, found, budget):
-    manifest = {'ois_version': OIS_VERSION, 'root': dict(identity(root), sha256=digest(data), path=ROOT), 'packages': []}
+    manifest = {'ois_version': root['ois_version'], 'root': dict(identity(root), sha256=digest(data), path=ROOT), 'packages': []}
     files = {ROOT: data}
     for _, (m, data) in sorted(found.items()):
         h = digest(data)
@@ -485,10 +529,13 @@ def verify_bundle(source, expected_sha256=None):
     files = read_zip(data, budget.charge)
     require(MANIFEST in files, 'MISSING_FILE', 'Missing bundle manifest', MANIFEST)
     m = load_yaml(files[MANIFEST], MANIFEST)
-    require(isinstance(m, dict) and set(m) == {'ois_version', 'root', 'packages'} and
-            m['ois_version'] == OIS_VERSION and isinstance(m['packages'], list),
+    check_format(m, MANIFEST)
+    require(isinstance(m, dict) and set(m) == {'ois_version', 'root', 'packages'} and isinstance(m['packages'], list),
             'INVALID_BUNDLE', 'Invalid bundle manifest', MANIFEST)
     require(len(m['packages']) <= MAX_RELEASES, 'SIZE_LIMIT', 'Too many package records', MANIFEST)
+    if m['ois_version'] == OIS_VERSION_1_0:
+        error = next(V1_VALIDATORS['bundle'].iter_errors(m), None)
+        require(error is None, 'INVALID_BUNDLE', 'Invalid 1.0 bundle manifest structure', MANIFEST)
     root_record = manifest_record(m['root'], root=True)
     records, declared = {}, {MANIFEST}
     for record in [root_record, *(manifest_record(item) for item in m['packages'])]:
@@ -502,7 +549,10 @@ def verify_bundle(source, expected_sha256=None):
     budget.archive(len(root_bytes))
     check_digest(root_bytes, root_record['sha256'], ROOT)
     root_files = read_zip(root_bytes, budget.charge)
-    require(key(metadata(root_files)) == key(root_record), 'IDENTITY_MISMATCH', 'Bundle manifest disagrees with root identity', ROOT)
+    root_metadata = metadata(root_files)
+    require(key(root_metadata) == key(root_record), 'IDENTITY_MISMATCH', 'Bundle manifest disagrees with root identity', ROOT)
+    require(root_metadata['ois_version'] == m['ois_version'],
+            'FORMAT_VERSION_CONFLICT', 'Bundle manifest must use the format of its root release', MANIFEST)
     root, found, warnings = _resolve(root_files, records.get, budget, published=True)
     require(set(records) == {key(root)} | set(found), 'INVALID_BUNDLE', 'Bundle has unreachable packages', MANIFEST)
     warnings.append(dict(LICENSE_WARNING))

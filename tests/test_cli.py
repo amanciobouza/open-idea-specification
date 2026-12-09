@@ -12,6 +12,20 @@ BASE = Path(__file__).resolve().parents[1]
 
 
 class CLITests(unittest.TestCase):
+    def test_init_defaults_to_legacy_but_allows_explicit_v1(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, options, expected in [
+                ('legacy', (), '0.1.0'),
+                ('draft-v1', ('--ois-version', '1.0.0'), '1.0.0'),
+            ]:
+                with self.subTest(name=name):
+                    target = Path(folder) / name
+                    status, result = self.run_cli('init', target, '--id', f'https://example.org/{name}', *options)
+                    self.assertEqual(status, 0, result)
+                    status, result = self.run_cli('validate', target)
+                    self.assertEqual(status, 0, result)
+                    self.assertEqual(result['metadata']['ois_version'], expected)
+
     def test_structured_error(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'IDEA.md'

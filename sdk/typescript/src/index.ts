@@ -1,6 +1,7 @@
 export { OISError, type Diagnostic } from './errors.js';
+export { OIS_VERSION, OIS_VERSION_1_0, type OisVersion } from './format.js';
 export {
-  OIS_VERSION, parseIdea, readPackage, validate,
+  parseIdea, readPackage, validate,
   type Actor, type Binding, type Dependency, type IdeaDocument, type Identity, type Metadata, type ValidationResult,
 } from './metadata.js';
 export {

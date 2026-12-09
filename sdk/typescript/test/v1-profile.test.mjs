@@ -8,10 +8,10 @@ import { code, encode, fixture, repo } from './helpers.mjs';
 
 const { documents, cases } = fixture('v1-profile-schemas.json');
 const ajv = new Ajv2020({ ownProperties: true });
-formats(ajv, ['uri']);
+formats(ajv, ['uri', 'date']);
 const validators = new Map(Object.keys(documents).map(name => [
   name,
-  ajv.compile(JSON.parse(readFileSync(new URL(`schemas/v1.0/${name}.schema.json`, repo), 'utf8'))),
+  ajv.compile(JSON.parse(readFileSync(new URL(`ois/schemas/v1.0/${name}.schema.json`, repo), 'utf8'))),
 ]));
 
 for (const spec of cases) {

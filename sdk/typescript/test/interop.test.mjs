@@ -14,10 +14,10 @@ function python(mode, path) {
   }));
 }
 
-test('both SDKs verify the other SDK’s transitive bundle and preserve original Python archives', async t => {
+async function roundTrip(t, rootFormat) {
   const folder = await mkdtemp(join(tmpdir(), 'ois-interop-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
-  const graph = await makeGraph();
+  const graph = await makeGraph(rootFormat);
   for (const [name, files] of [['root', graph.rootFiles], ['branch', graph.branchFiles], ['leaf', graph.leafFiles]]) {
     for (const [path, bytes] of files) {
       const output = join(folder, name, path);
@@ -28,7 +28,10 @@ test('both SDKs verify the other SDK’s transitive bundle and preserve original
   const index = python('build', folder);
   const pyBundle = await readFile(join(folder, 'python-bundle.zip'));
   const verified = await verifyBundle(pyBundle);
+  assert.equal(verified.manifest.ois_version, rootFormat);
+  assert.equal(verified.lock.ois_version, rootFormat);
   assert.deepEqual(verified.lock.packages.map(x => x.id), [id('branch'), id('leaf')]);
+  assert.deepEqual([...verified.packages.values()].map(x => x.metadata.ois_version), ['0.1.0', '0.1.0']);
   const cache = new Map();
   for (const entry of index) {
     const path = `packages/${entry.sha256}.zip`;
@@ -43,6 +46,7 @@ test('both SDKs verify the other SDK’s transitive bundle and preserve original
   const fromPython = python('verify', tsPath);
   assert.deepEqual(fromPython.root, { id: id('root'), version: '1.0.0' });
   assert.equal(fromPython.dependencies, 2);
+  assert.equal(fromPython.manifest.ois_version, rootFormat);
   assert.deepEqual((await verifyBundle(built.bytes)).lock, verified.lock);
   const leaf = cache.get(id('leaf'));
   const enclosed = readArchive(built.bytes).get(`packages/${leaf.sha256}.zip`);
@@ -55,10 +59,17 @@ test('both SDKs verify the other SDK’s transitive bundle and preserve original
   assert.equal(python('verify', tsPath).dependencies, 2);
 
   // Actual deflated data must fit the declared output capacity, not just the ZIP header limit.
-  const truncatedSize = Uint8Array.from(leaf.bytes);
-  const view = new DataView(truncatedSize.buffer);
-  const firstCentral = view.getUint32(truncatedSize.length - 22 + 16, true);
-  view.setUint32(firstCentral + 24, 1, true);
-  view.setUint32(22, 1, true);
-  assert.throws(() => readArchive(truncatedSize), code('INVALID_ARCHIVE'));
-});
+  if (rootFormat === '0.1.0') {
+    const truncatedSize = Uint8Array.from(leaf.bytes);
+    const view = new DataView(truncatedSize.buffer);
+    const firstCentral = view.getUint32(truncatedSize.length - 22 + 16, true);
+    view.setUint32(firstCentral + 24, 1, true);
+    view.setUint32(22, 1, true);
+    assert.throws(() => readArchive(truncatedSize), code('INVALID_ARCHIVE'));
+  }
+}
+
+test('both SDKs verify the other SDK’s 0.1 bundle and preserve original Python archives',
+  t => roundTrip(t, '0.1.0'));
+test('both SDKs verify a 1.0 bundle enclosing unmodified transitive 0.1 releases',
+  t => roundTrip(t, '1.0.0'));

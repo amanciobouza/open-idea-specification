@@ -12,8 +12,8 @@ BASE = Path(__file__).resolve().parents[1]
 BUNDLE_CASES = json.loads((BASE / 'tests/fixtures/bundle-cases.json').read_text(encoding='utf-8'))
 
 
-def source(name, dependencies=None):
-    meta = {'ois_version': '0.1.0', 'id': f'https://example.org/{name}', 'version': '1.0.0',
+def source(name, dependencies=None, ois_version='0.1.0'):
+    meta = {'ois_version': ois_version, 'id': f'https://example.org/{name}', 'version': '1.0.0',
             'name': name, 'description': 'Example', 'license': 'CC0-1.0'}
     if dependencies:
         meta['dependencies'] = [dict(id=f'https://example.org/{d}', version='1.0.0', alias=f'd-{d}') for d in dependencies]

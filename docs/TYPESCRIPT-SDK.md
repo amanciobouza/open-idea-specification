@@ -1,8 +1,9 @@
 # TypeScript reference SDK (experimental)
 
-The Apache-2.0 SDK in `sdk/typescript` implements the [OIS v0.1 draft](../OIS-v0.1.md).
-The build compiles the repository's normative JSON Schema 2020-12 into a standalone
-validator and bundles an ESM library. The library uses byte arrays, Web Crypto and
+The Apache-2.0 SDK in `sdk/typescript` implements the [OIS v0.1 draft](../OIS-v0.1.md)
+and provides experimental support for the [1.0 working draft](OIS-1.0-CONFORMANCE.md).
+The build compiles the repository's JSON Schema 2020-12 files into standalone
+validators and bundles an ESM library. The library uses byte arrays, Web Crypto and
 standard Web APIs; it does not need Node compatibility flags, the filesystem, a
 registry, or runtime schema compilation. The Node CLI and build tools are separate.
 
@@ -49,6 +50,10 @@ async function exportIdea(source: Files, verifiedCache: ReadonlyMap<string, Trus
   returns structured diagnostics. `readPackage(files)` and `validate(files)` also
   check referenced files in a `ReadonlyMap<string, Uint8Array>`. Schema diagnostic
   paths are JSON Pointers; archive and graph diagnostics use the relevant file or ID.
+- `OIS_VERSION` remains `0.1.0`. To test the 1.0 working draft, explicitly use
+  `ois_version: "1.0.0"` in `IDEA.md` (`OIS_VERSION_1_0`). The SDK dispatches by
+  the document's marker. A root's lock and bundle manifest follow its format,
+  and any verified 0.1 dependencies in a 1.0 bundle retain their original bytes.
 - `resolve(files, trustedFetch)` returns metadata, the transitive releases keyed by
   `releaseKey({ id, version })`, a sorted lockfile object, and warnings. Fetch
   callbacks receive only the exact ID/version and may be synchronous or async.
@@ -106,7 +111,7 @@ node sdk/typescript/cli.mjs verify-bundle path/to/bundle.zip
 
 ### Specification follow-up proposals (not implemented)
 
-The normative Markdown and schema are unchanged. For a future spec discussion:
+The 0.1 Markdown and schema are unchanged. For the 1.0 review:
 
 - Decide whether the schema should admit private-use-only and grandfathered
   language tags that its current pattern excludes, and define what an offline

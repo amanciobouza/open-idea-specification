@@ -8,7 +8,7 @@ import yaml
 
 from .archive import read_bounded, read_zip
 from .core import (
-    OISError, bundle, bundle_from_release, cache_fetch, cache_records, check_digest, digest,
+    OIS_VERSION, OIS_VERSIONS, OISError, bundle, bundle_from_release, cache_fetch, cache_records, check_digest, digest,
     identity, key, lock_for, metadata, read_source, release, resolve, validate, verify_bundle,
     verify_release, yaml_bytes,
 )
@@ -51,12 +51,15 @@ def main():
         if n in ['release','bundle','pull']: a.add_argument('--output',required=True)
         if n in ('cache-add', 'verify-release', 'verify-bundle', 'bundle'):
             a.add_argument('--sha256', required=n in ('cache-add', 'verify-release'))
-        if n=='init': a.add_argument('--id',required=True)
+        if n=='init':
+            a.add_argument('--id',required=True)
+            a.add_argument('--ois-version', choices=OIS_VERSIONS, default=OIS_VERSION,
+                           help='Wire format; 1.0.0 is experimental')
         if n=='pull': a.add_argument('--version',required=True)
     a=p.parse_args(); cache=Path(a.cache)
     try:
         if a.command=='init':
-            root=Path(a.target); root.mkdir(parents=True,exist_ok=True); f=root/'IDEA.md'; m={'ois_version':'0.1.0','id':a.id,'name':root.name,'description':'Describe your idea.','version':'0.1.0','license':'CC-BY-4.0'}
+            root=Path(a.target); root.mkdir(parents=True,exist_ok=True); f=root/'IDEA.md'; m={'ois_version':a.ois_version,'id':a.id,'name':root.name,'description':'Describe your idea.','version':'0.1.0','license':'CC-BY-4.0'}
             content='---\n'+yaml.safe_dump(m,sort_keys=False)+'---\n\n# '+root.name+'\n\nDescribe the idea and its requirements.\n\nLicense: https://creativecommons.org/licenses/by/4.0/\n'; metadata({'IDEA.md':content.encode()})
             with f.open('x', encoding='utf-8') as out: out.write(content)
             result={'created':str(f),'warnings':['Review license and attribution before publication']}

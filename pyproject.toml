@@ -12,4 +12,4 @@ ois = "ois.cli:main"
 [tool.setuptools]
 packages = ["ois"]
 [tool.setuptools.package-data]
-ois = ["*.json"]
+ois = ["*.json", "schemas/v1.0/*.json"]

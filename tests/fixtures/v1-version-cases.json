@@ -1,0 +1,16 @@
+[
+  {"name": "legacy graph", "operation": "resolve", "root": "0.1.0", "child": "0.1.0"},
+  {"name": "1.0 graph", "operation": "resolve", "root": "1.0.0", "child": "1.0.0"},
+  {"name": "1.0 parent with immutable 0.1 dependency", "operation": "resolve", "root": "1.0.0", "child": "0.1.0"},
+  {"name": "legacy child lock uses its own format", "operation": "resolve", "root": "1.0.0", "child": "0.1.0", "childLock": "0.1.0"},
+  {"name": "legacy child lock cannot use its parent's format", "operation": "resolve", "root": "1.0.0", "child": "0.1.0", "childLock": "1.0.0", "error": "LOCK_MISMATCH"},
+  {"name": "0.1 parent cannot depend on newer format", "operation": "resolve", "root": "0.1.0", "child": "1.0.0", "error": "FORMAT_VERSION_CONFLICT"},
+  {"name": "unknown dependency format", "operation": "resolve", "root": "1.0.0", "child": "2.0.0", "error": "UNSUPPORTED_OIS_VERSION"},
+  {"name": "matching 1.0 lockfile", "operation": "lock", "root": "1.0.0", "marker": "1.0.0"},
+  {"name": "lockfile cannot downgrade parent format", "operation": "lock", "root": "1.0.0", "marker": "0.1.0", "error": "LOCK_MISMATCH"},
+  {"name": "unknown lockfile format", "operation": "lock", "root": "1.0.0", "marker": "2.0.0", "error": "UNSUPPORTED_OIS_VERSION"},
+  {"name": "matching 1.0 bundle envelope", "operation": "bundle", "root": "1.0.0", "marker": "1.0.0"},
+  {"name": "bundle envelope cannot downgrade root format", "operation": "bundle", "root": "1.0.0", "marker": "0.1.0", "error": "FORMAT_VERSION_CONFLICT"},
+  {"name": "bundle envelope cannot upgrade root format", "operation": "bundle", "root": "0.1.0", "marker": "1.0.0", "error": "FORMAT_VERSION_CONFLICT"},
+  {"name": "unknown bundle envelope format", "operation": "bundle", "root": "1.0.0", "marker": "2.0.0", "error": "UNSUPPORTED_OIS_VERSION"}
+]
