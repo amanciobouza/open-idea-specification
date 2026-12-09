@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createBundle, readArchive, verifyBundle } from '../dist/index.js';
+import { createBundle, createBundleFromRelease, readArchive, verifyBundle } from '../dist/index.js';
 import { code, id, makeGraph, repo } from './helpers.mjs';
 
 function python(mode, path) {
@@ -48,6 +48,11 @@ test('both SDKs verify the other SDK’s transitive bundle and preserve original
   const enclosed = readArchive(built.bytes).get(`packages/${leaf.sha256}.zip`);
   assert.deepEqual(enclosed, Uint8Array.from(leaf.bytes));
   assert.deepEqual(readArchive(enclosed).get('ATTRIBUTION.md'), graph.notice);
+  const pythonRoot = readArchive(pyBundle).get('packages/root.zip');
+  const repacked = await createBundleFromRelease(pythonRoot, verified.manifest.root.sha256, ({ id }) => cache.get(id));
+  assert.deepEqual(readArchive(repacked.bytes).get('packages/root.zip'), pythonRoot);
+  await writeFile(tsPath, repacked.bytes);
+  assert.equal(python('verify', tsPath).dependencies, 2);
 
   // Actual deflated data must fit the declared output capacity, not just the ZIP header limit.
   const truncatedSize = Uint8Array.from(leaf.bytes);

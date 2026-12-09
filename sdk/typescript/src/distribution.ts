@@ -34,8 +34,7 @@ async function buildRelease(source: Files, fetchRelease: TrustedFetch | undefine
   if (result.root.dependencies?.length) {
     // Keep an already-valid lockfile's bytes; otherwise add one to the draft.
     if (!files.has(LOCK)) {
-      const lock = yamlBytes(result.lock);
-      check(lock.length <= MAX_YAML_BYTES, 'SIZE_LIMIT', LOCK, 'Generated lockfile exceeds the byte limit');
+      const lock = yamlBytes(result.lock, LOCK);
       files.set(LOCK, lock);
     }
   }
@@ -52,16 +51,35 @@ export async function createRelease(source: Files, fetchRelease?: TrustedFetch):
 export async function verifyRelease(
   bytes: Uint8Array, expectedSha256: string, fetchRelease?: TrustedFetch,
 ): Promise<Resolution> {
-  const budget = new Budget();
+  const { bytes: _original, sha256: _digest, ...graph } =
+    await verifyRoot(bytes, expectedSha256, fetchRelease, new Budget());
+  return graph;
+}
+
+async function verifyRoot(
+  bytes: Uint8Array, expectedSha256: string, fetchRelease: TrustedFetch | undefined, budget: Budget,
+): Promise<BuiltRelease> {
   budget.archive(bytes.length);
   const original = Uint8Array.from(bytes);
   await checkDigest(original, expectedSha256, 'root');
-  return resolveGraph(readArchive(original, budget.charge), fetchRelease, budget, true);
+  const graph = await resolveGraph(readArchive(original, budget.charge), fetchRelease, budget, true);
+  return { ...graph, bytes: original, sha256: expectedSha256 };
 }
 
 export async function createBundle(source: Files, fetchRelease?: TrustedFetch): Promise<BuiltBundle> {
   const budget = new Budget();
-  const release = await buildRelease(source, fetchRelease, budget);
+  return packBundle(await buildRelease(source, fetchRelease, budget), budget);
+}
+
+/** Bundle a verified published root without regenerating any enclosed ZIP. */
+export async function createBundleFromRelease(
+  bytes: Uint8Array, expectedSha256: string, fetchRelease?: TrustedFetch,
+): Promise<BuiltBundle> {
+  const budget = new Budget();
+  return packBundle(await verifyRoot(bytes, expectedSha256, fetchRelease, budget), budget);
+}
+
+async function packBundle(release: BuiltRelease, budget: Budget): Promise<BuiltBundle> {
   const files = new Map([[ROOT, release.bytes]]);
   const manifest: BundleManifest = {
     ois_version: OIS_VERSION, root: { ...identity(release.root), sha256: release.sha256, path: ROOT }, packages: [],
@@ -72,8 +90,7 @@ export async function createBundle(source: Files, fetchRelease?: TrustedFetch): 
     files.set(path, bytes);
     manifest.packages.push({ ...identity(entry), sha256: entry.sha256, path });
   }
-  const manifestBytes = yamlBytes(manifest);
-  check(manifestBytes.length <= MAX_YAML_BYTES, 'SIZE_LIMIT', MANIFEST, 'Generated manifest exceeds the byte limit');
+  const manifestBytes = yamlBytes(manifest, MANIFEST);
   files.set(MANIFEST, manifestBytes);
   chargeFiles(files, budget);
   const bytes = writeArchive(files);

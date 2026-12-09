@@ -1,15 +1,32 @@
 """Local reference implementation; cache index is an explicit trust boundary."""
-import hashlib, io, json, math, re, stat, zipfile
-from pathlib import Path, PurePosixPath
+import hashlib
+import json
+import math
+import os
+import re
+import stat
+from collections.abc import Mapping
+from pathlib import Path
+from typing import NamedTuple
+
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 from rfc3986_validator import validate_rfc3986
 
-class OISError(ValueError):
-    pass
+from .archive import MAX_ENTRIES, MAX_SIZE, Paths, check_files, is_reparse, read_bounded, read_zip, safe_path, zip_bytes
+from .errors import OISError, diagnostic, require
 
-def require(condition, code, message):
-    if not condition: raise OISError(f'{code}: {message}')
+OIS_VERSION = '0.1.0'
+MAX_IDEA_BYTES = 4 * 1024 * 1024
+MAX_YAML_BYTES = 1_000_000
+MAX_RELEASES = 128
+MAX_GRAPH_DEPTH = 32
+MAX_EDGES = 4096
+DIGEST = re.compile(r'[a-f0-9]{64}')
+LOCK = 'idea.lock.yaml'
+MANIFEST = 'bundle.yaml'
+ROOT = 'packages/root.zip'
+LICENSE_WARNING = diagnostic('LICENSE_REVIEW_REQUIRED', '', 'Review license notices and attribution before redistribution.')
 
 class Loader(yaml.SafeLoader):
     pass
@@ -25,23 +42,56 @@ def mapping(loader,node):
         out[key]=loader.construct_object(v)
     return out
 Loader.add_constructor('tag:yaml.org,2002:map',mapping)
-def load_yaml(data):
-    require(len(data)<=1_000_000,'SIZE_LIMIT','YAML too large')
-    try:
-        depth=0
-        for event in yaml.parse(data,Loader=Loader):
-            require(not getattr(event,'anchor',None) and not getattr(event,'tag',None),'INVALID_YAML','anchors, aliases and explicit tags forbidden')
-            if isinstance(event,(yaml.MappingStartEvent,yaml.SequenceStartEvent)): depth+=1
-            if isinstance(event,(yaml.MappingEndEvent,yaml.SequenceEndEvent)): depth-=1
-            require(depth<=40,'SIZE_LIMIT','YAML nesting too deep')
-        value=yaml.load(data,Loader=Loader)
-        json.dumps(value,allow_nan=False)
-        return value
-    except (yaml.YAMLError,ValueError,TypeError) as e:
-        if isinstance(e,OISError): raise
-        raise OISError(f'INVALID_YAML: {e}') from e
 
-SCHEMA=json.loads(Path(__file__).with_name('idea.schema.json').read_text())
+
+def decode(data, path, code='INVALID_YAML'):
+    try:
+        return data.decode('utf-8')
+    except UnicodeError as cause:
+        raise OISError(code, 'Expected valid UTF-8', path) from cause
+
+
+_start = (yaml.MappingStartEvent, yaml.SequenceStartEvent)
+_end = (yaml.MappingEndEvent, yaml.SequenceEndEvent)
+
+
+def load_yaml(data, path=''):
+    if isinstance(data, bytes):
+        require(len(data) <= MAX_YAML_BYTES, 'SIZE_LIMIT', 'YAML exceeds the byte limit', path)
+        data = decode(data, path)
+    try:
+        require(len(data.encode('utf-8')) <= MAX_YAML_BYTES, 'SIZE_LIMIT', 'YAML exceeds the byte limit', path)
+        require(not re.search(r'^%', data, re.MULTILINE), 'INVALID_YAML', 'YAML directives are forbidden', path)
+        nodes, counts = 0, []
+        for event in yaml.parse(data, Loader=Loader):
+            require(not getattr(event, 'anchor', None) and not getattr(event, 'tag', None),
+                    'INVALID_YAML', 'Anchors, aliases and explicit tags are forbidden', path)
+            if isinstance(event, (*_start, yaml.ScalarEvent)):
+                nodes += 1
+                require(nodes <= 100_000, 'SIZE_LIMIT', 'YAML tree exceeds limits', path)
+                if counts and counts[-1] is not None:
+                    counts[-1] += 1
+                    require(counts[-1] <= 8192, 'SIZE_LIMIT', 'YAML sequence exceeds limit', path)
+                if isinstance(event, _start):
+                    counts.append(0 if isinstance(event, yaml.SequenceStartEvent) else None)
+                    require(len(counts) <= 40, 'SIZE_LIMIT', 'YAML nesting exceeds limit', path)
+                else:
+                    event.value.encode('utf-8')
+                    if event.style is None and re.fullmatch(
+                        r'-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?', event.value
+                    ):
+                        require(math.isfinite(float(event.value)), 'INVALID_YAML', 'Non-finite number', path)
+            elif isinstance(event, _end):
+                counts.pop()
+        return yaml.load(data, Loader=Loader)
+    except OISError as cause:
+        if path and not cause.diagnostic['path']:
+            raise OISError(cause.diagnostic['code'], cause.diagnostic['message'], path) from cause
+        raise
+    except (yaml.YAMLError, ValueError, RecursionError) as cause:
+        raise OISError('INVALID_YAML', 'Expected a single valid JSON-compatible YAML document', path) from cause
+
+SCHEMA=json.loads(Path(__file__).with_name('idea.schema.json').read_text(encoding='utf-8'))
 FORMATS=FormatChecker()
 @FORMATS.checks('uri')
 def valid_uri(value):
@@ -52,139 +102,410 @@ def valid_uri(value):
         authority=value[8:].split('/',1)[0].rsplit('@',1)[-1]
         return bool(authority and not authority.startswith(':'))
     return True
-VALIDATOR=Draft202012Validator(SCHEMA,format_checker=FORMATS)
-MAX_SIZE=32*1024*1024
+VALIDATOR = Draft202012Validator(SCHEMA, format_checker=FORMATS)
+STABLE_VERSION = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
+ALIAS = re.compile(r'[a-z][a-z0-9-]*')
+NAMESPACE = re.compile(r'[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+')
+LANGUAGE = re.compile(
+    r'(?:[a-z]{2,3}(?:-[a-z]{3}){0,3}|[a-z]{4,8})'
+    r'(?:-[a-z]{4})?(?:-(?:[a-z]{2}|[0-9]{3}))?'
+    r'((?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*)'
+    r'((?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})+)*)'
+    r'(?:-x(?:-[a-z0-9]{1,8})+)?'
+)
 
-def safe_path(name):
-    p=PurePosixPath(name)
-    require(bool(name) and not p.is_absolute() and not any(x in ('','.','..') for x in name.split('/')) and not any(x in name for x in ('\\',':','\x00')),'UNSAFE_PATH',name)
 
-def read_zip(data):
-    require(len(data)<=MAX_SIZE,'SIZE_LIMIT','archive too large')
-    try:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            infos=z.infolist(); require(len(infos)<=1000 and sum(i.file_size for i in infos)<=MAX_SIZE,'SIZE_LIMIT','archive expansion limit')
-            files={}; seen=set()
-            for i in infos:
-                name=i.filename.rstrip('/') if i.is_dir() else i.filename
-                safe_path(name); require(name.casefold() not in seen,'UNSAFE_PATH','duplicate archive path'); seen.add(name.casefold())
-                require(not stat.S_ISLNK(i.external_attr>>16),'UNSAFE_PATH','symlink')
-                if not i.is_dir(): files[name]=z.read(i)
-            return files
-    except (zipfile.BadZipFile,RuntimeError,NotImplementedError) as e: raise OISError(f'INVALID_ARCHIVE: {e}') from e
-
-def zip_bytes(files):
-    buf=io.BytesIO()
-    with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_DEFLATED) as z:
-        for name,data in sorted(files.items()):
-            info=zipfile.ZipInfo(name,(1980,1,1,0,0,0)); info.compress_type=zipfile.ZIP_DEFLATED; info.external_attr=0o100644<<16
-            z.writestr(info,data)
-    return buf.getvalue()
+def language_syntax(tag):
+    tag = tag.lower()
+    # Grandfathered tags admitted by the normative lexical schema.
+    if tag in {
+        'art-lojban', 'cel-gaulish', 'en-gb-oed', 'no-bok', 'no-nyn', 'sgn-be-fr',
+        'sgn-be-nl', 'sgn-ch-de', 'zh-guoyu', 'zh-hakka', 'zh-min', 'zh-min-nan', 'zh-xiang',
+    }:
+        return True
+    match = LANGUAGE.fullmatch(tag)
+    if not match:
+        return False
+    variants = match[1].split('-')[1:]
+    singletons = [part for part in match[2].split('-') if len(part) == 1]
+    return len(variants) == len(set(variants)) and len(singletons) == len(set(singletons))
 
 def read_source(path):
-    p=Path(path); require(not p.is_symlink(),'UNSAFE_PATH',str(p))
-    if p.suffix=='.zip': return read_zip(p.read_bytes())
-    root=p if p.is_dir() else p.parent
-    require(p.is_dir() or p.name=='IDEA.md','INVALID_PATH','expected IDEA.md, directory or ZIP')
-    files={}; seen=set(); size=0
-    for f in root.rglob('*'):
-        require(not f.is_symlink(),'UNSAFE_PATH',str(f))
-        if not f.is_file(): continue
-        name=f.relative_to(root).as_posix(); safe_path(name)
-        require(name.casefold() not in seen,'UNSAFE_PATH','case collision'); seen.add(name.casefold())
-        size+=f.stat().st_size; require(size<=MAX_SIZE and len(files)<1000,'SIZE_LIMIT','package too large')
-        files[name]=f.read_bytes()
+    p = Path(path)
+    info = p.lstat()
+    require(not stat.S_ISLNK(info.st_mode) and not is_reparse(info), 'UNSAFE_PATH', 'Unexpected link', p)
+    if p.suffix.lower() == '.zip' and stat.S_ISREG(info.st_mode):
+        return read_zip(read_bounded(p))
+    directory = stat.S_ISDIR(info.st_mode)
+    require(directory or (p.name == 'IDEA.md' and stat.S_ISREG(info.st_mode)),
+            'INVALID_PATH', 'Expected IDEA.md, directory or ZIP', p)
+    root = p if directory else p.parent
+    require(not root.is_symlink() and not is_reparse(root.lstat()), 'UNSAFE_PATH', 'Unexpected package root link', root)
+    files, paths, size, count = {}, Paths(), 0, 0
+
+    def visit(folder):
+        nonlocal size, count
+        with os.scandir(folder) as entries:
+            for item in entries:
+                count += 1
+                require(count <= MAX_ENTRIES, 'SIZE_LIMIT', 'Too many source entries')
+                entry = Path(item.path)
+                name = entry.relative_to(root).as_posix()
+                info = item.stat(follow_symlinks=False)
+                directory = stat.S_ISDIR(info.st_mode)
+                require((directory or stat.S_ISREG(info.st_mode)) and not is_reparse(info),
+                        'UNSAFE_PATH', 'Expected regular file or directory', name)
+                paths.add(name, directory)
+                if directory:
+                    visit(entry)
+                else:
+                    data = read_bounded(entry, min(MAX_SIZE - size, MAX_IDEA_BYTES if name == 'IDEA.md' else MAX_SIZE))
+                    size += len(data)
+                    files[name] = data
+
+    visit(root)
     return files
 
+def parse_idea(data):
+    require(isinstance(data, bytes), 'INVALID_METADATA', 'Expected IDEA.md bytes', 'IDEA.md')
+    require(len(data) <= MAX_IDEA_BYTES, 'SIZE_LIMIT', 'Markdown exceeds the byte limit', 'IDEA.md')
+    text = decode(data, 'IDEA.md', 'INVALID_METADATA')
+    start = re.match(r'---\r?\n', text)
+    require(start, 'INVALID_METADATA', 'Expected opening front matter delimiter', 'IDEA.md')
+    rest = text[start.end():]
+    end = re.search(r'(?:^|\n)---(?:\r?\n|\Z)', rest)
+    require(end, 'INVALID_METADATA', 'Expected closing front matter delimiter', 'IDEA.md')
+    body = rest[end.end():]
+    require(body.strip(), 'INVALID_METADATA', 'Empty Markdown body', 'IDEA.md')
+    front = rest[:end.start() + (end[0].startswith('\n'))]
+    m = load_yaml(front, 'IDEA.md')
+    if isinstance(m, dict):
+        for field in ('authors', 'contributors', 'dependencies', 'bindings'):
+            items = m.get(field)
+            require(not isinstance(items, list) or len(items) <= 512,
+                    'SIZE_LIMIT', 'Metadata array exceeds limit', '/' + field)
+    error = next(VALIDATOR.iter_errors(m), None)
+    if error:
+        pointer = ''.join('/' + str(x).replace('~', '~0').replace('/', '~1') for x in error.absolute_path)
+        code = 'UNSUPPORTED_OIS_VERSION' if pointer == '/ois_version' and error.validator == 'const' else 'INVALID_METADATA'
+        raise OISError(code, error.message, pointer)
+    require(STABLE_VERSION.fullmatch(m['version']), 'INVALID_METADATA', 'Expected exact stable SemVer', '/version')
+    parent = m.get('derived_from')
+    if parent:
+        require(parent['id'] != m['id'], 'INVALID_METADATA', 'A fork must have a different identity', '/derived_from/id')
+        require(STABLE_VERSION.fullmatch(parent['version']), 'INVALID_METADATA', 'Expected exact stable SemVer', '/derived_from/version')
+        require('sha256' not in parent or DIGEST.fullmatch(parent['sha256']), 'INVALID_METADATA', 'Invalid digest', '/derived_from/sha256')
+    if 'language' in m:
+        require(len(m['language']) <= 255, 'SIZE_LIMIT', 'Language tag exceeds limit', '/language')
+        require(language_syntax(m['language']), 'INVALID_METADATA', 'Invalid BCP 47 syntax', '/language')
+    for namespace in m.get('extensions', {}):
+        require(NAMESPACE.fullmatch(namespace), 'INVALID_METADATA', 'Expected extension namespace', '/extensions')
+    aliases = set()
+    for i, edge in enumerate(m.get('dependencies', [])):
+        path = f'/dependencies/{i}'
+        require(STABLE_VERSION.fullmatch(edge['version']), 'INVALID_METADATA', 'Expected exact stable SemVer', path + '/version')
+        alias = edge['alias']
+        require(ALIAS.fullmatch(alias) and alias not in aliases, 'INVALID_METADATA', 'Invalid or duplicate alias', path + '/alias')
+        aliases.add(alias)
+    for name in m.get('assets', []) + m.get('specifications', []):
+        safe_path(name)
+    for i, binding in enumerate(m.get('bindings', [])):
+        require(binding['requirement'] in m.get('requires', []) and binding['dependency'] in aliases,
+                'CONTRACT_MISMATCH', 'Invalid local binding', f'/bindings/{i}')
+    return m, body
+
+
 def metadata(files):
-    require('IDEA.md' in files,'MISSING_FILE','IDEA.md')
-    try: lines=files['IDEA.md'].decode('utf-8').splitlines()
-    except UnicodeError as e: raise OISError('INVALID_METADATA: UTF-8 required') from e
-    require(bool(lines) and lines[0]=='---' and '---' in lines[1:],'INVALID_METADATA','front matter delimiters')
-    end=lines.index('---',1); require(bool('\n'.join(lines[end+1:]).strip()),'INVALID_METADATA','empty body')
-    m=load_yaml('\n'.join(lines[1:end])); errors=list(VALIDATOR.iter_errors(m))
-    require(not errors,'INVALID_METADATA','; '.join(e.message for e in errors))
-    require(m.get('derived_from',{}).get('id')!=m['id'],'INVALID_METADATA','a fork must have a different identity')
-    aliases=[d['alias'] for d in m.get('dependencies',[])]; require(len(set(aliases))==len(aliases),'INVALID_METADATA','duplicate aliases')
-    for f in m.get('assets',[])+m.get('specifications',[]): safe_path(f); require(f in files,'MISSING_FILE',f)
-    for b in m.get('bindings',[]): require(b['requirement'] in m.get('requires',[]) and b['dependency'] in aliases,'CONTRACT_MISMATCH','invalid local binding')
+    check_files(files)
+    require('IDEA.md' in files, 'MISSING_FILE', 'Missing IDEA.md', 'IDEA.md')
+    m, _ = parse_idea(files['IDEA.md'])
+    for path in m.get('assets', []) + m.get('specifications', []):
+        require(path in files, 'MISSING_FILE', 'Missing referenced file', path)
     return m
 
-def validate(path):
-    m=metadata(read_source(path)); return {'valid':True,'metadata':m,'warnings':['LICENSE_REVIEW_REQUIRED: notices and attribution require review']}
+def validate(source):
+    try:
+        if isinstance(source, bytes):
+            m, _ = parse_idea(source)
+        else:
+            m = metadata(source if isinstance(source, Mapping) else read_source(source))
+        return {'valid': True, 'metadata': m, 'errors': [], 'warnings': [dict(LICENSE_WARNING), *language_warnings(m)]}
+    except OISError as error:
+        return {'valid': False, 'errors': [error.diagnostic], 'warnings': []}
+    except OSError as error:
+        return {'valid': False, 'errors': [diagnostic('INVALID_PATH', error.filename or '', 'Cannot read package source')], 'warnings': []}
+
+
+def language_warnings(m):
+    if 'language' in m:
+        return [diagnostic('LANGUAGE_REVIEW_REQUIRED', '/language', 'Language syntax was checked, not IANA registry membership.')]
+    return []
 
 def digest(data): return hashlib.sha256(data).hexdigest()
 def key(m): return (m['id'],m['version'])
 def identity(m): return {k:m[k] for k in ('id','version')}
 def edges(m): return sorted(m.get('dependencies',[]),key=lambda d:d['alias'])
 
-def resolve(files, fetch):
-    root=metadata(files); versions={}; visiting=set(); found={}; warnings=[]
-    def visit(m):
-        k=key(m); require(k not in visiting,'DEPENDENCY_CYCLE',str(k))
-        require(k[0] not in versions or versions[k[0]]==k[1],'VERSION_CONFLICT',str(k)); versions[k[0]]=k[1]
-        visiting.add(k); children={}
-        for d in edges(m):
-            dk=key(d); require(dk not in visiting,'DEPENDENCY_CYCLE',str(dk))
-            require(dk[0] not in versions or versions[dk[0]]==dk[1],'VERSION_CONFLICT',str(dk))
-            if dk not in found:
-                data=fetch(dk); f=read_zip(data); child=metadata(f)
-                require(key(child)==dk,'IDENTITY_MISMATCH',str(dk)); visit(child)
-                found[dk]=(child,data)
-                expected=lock_for(child,found)
-                if edges(child): require('idea.lock.yaml' in f and load_yaml(f['idea.lock.yaml'].decode())==expected,'LOCK_MISMATCH',str(dk))
-            children[d['alias']]=found[dk][0]
-        for b in m.get('bindings',[]): require(b['capability'] in children[b['dependency']].get('provides',[]),'CONTRACT_MISMATCH',str(b))
-        for r in set(m.get('requires',[]))-{b['requirement'] for b in m.get('bindings',[])}: warnings.append(f'INTEGRATION_GAP: {k[0]} requires {r}')
-        visiting.remove(k)
-    visit(root)
-    return root,found,warnings
+def resolve(files, fetch=None):
+    """Fetch receives (id, version) and returns TrustedRelease or None."""
+    check_files(files)
+    root, found, warnings = _resolve(dict(files), fetch, Budget())
+    return root, found, [*warnings, dict(LICENSE_WARNING)]
 
-def lock_for(root,found):
+
+def _resolve(files, fetch, budget, published=False):
+    root = metadata(files)
+    versions, visiting, found, heights, hashes = {}, set(), {}, {}, {}
+    warnings, edge_count = [], 0
+
+    def visit(m, depth):
+        nonlocal edge_count
+        k = key(m)
+        versions[k[0]] = k[1]
+        visiting.add(k)
+        children, height = {}, 0
+        dependencies = edges(m)
+        edge_count += len(dependencies)
+        require(edge_count <= MAX_EDGES, 'SIZE_LIMIT', 'Too many dependency edges', k[0])
+        for d in dependencies:
+            dk = key(d)
+            require(dk not in visiting, 'DEPENDENCY_CYCLE', 'Dependency cycle', dk[0])
+            require(versions.get(dk[0], dk[1]) == dk[1],
+                    'VERSION_CONFLICT', 'Conflicting versions of the same identity', dk[0])
+            require(depth < MAX_GRAPH_DEPTH, 'SIZE_LIMIT', 'Dependency graph exceeds depth limit', dk[0])
+            if dk not in found:
+                require(len(versions) <= MAX_RELEASES, 'SIZE_LIMIT', 'Too many dependency releases', dk[0])
+                try:
+                    trusted = fetch(dk) if fetch else None
+                except OISError:
+                    raise
+                except Exception as cause:
+                    raise OISError('DEPENDENCY_NOT_FOUND', 'Cannot access dependency', dk[0]) from cause
+                require(trusted is not None, 'DEPENDENCY_NOT_FOUND', f'Missing release {dk[1]}', dk[0])
+                require(isinstance(trusted, TrustedRelease) and isinstance(trusted.bytes, bytes),
+                        'INVALID_ARCHIVE', 'Expected TrustedRelease with immutable ZIP bytes', dk[0])
+                data, expected = trusted
+                budget.archive(len(data))
+                check_digest(data, expected, dk[0])
+                f = read_zip(data, budget.charge)
+                child = metadata(f)
+                require(key(child) == dk, 'IDENTITY_MISMATCH', f'Expected release {dk[1]}', dk[0])
+                child_height = visit(child, depth + 1)
+                verify_lock(f, lock_for(child, found, hashes), bool(edges(child)))
+                found[dk], heights[dk], hashes[dk] = (child, data), child_height, expected
+            height = max(height, 1 + heights[dk])
+            require(depth + height <= MAX_GRAPH_DEPTH, 'SIZE_LIMIT', 'Dependency graph exceeds depth limit', dk[0])
+            children[d['alias']] = found[dk][0]
+        for binding in m.get('bindings', []):
+            require(binding['capability'] in children[binding['dependency']].get('provides', []),
+                    'CONTRACT_MISMATCH', 'Dependency does not advertise bound capability', k[0])
+        bound = {b['requirement'] for b in m.get('bindings', [])}
+        for requirement in m.get('requires', []):
+            if requirement not in bound:
+                warnings.append(diagnostic('INTEGRATION_GAP', k[0], f'Unbound requirement: {requirement}'))
+        warnings.extend(language_warnings(m))
+        visiting.remove(k)
+        return height
+
+    visit(root, 0)
+    verify_lock(files, lock_for(root, found, hashes), published and bool(edges(root)))
+    return root, found, warnings
+
+
+class TrustedRelease(NamedTuple):
+    bytes: bytes
+    sha256: str
+
+
+def check_digest(data, expected, path):
+    require(isinstance(data, bytes), 'INVALID_ARCHIVE', 'Expected immutable ZIP bytes', path)
+    require(len(data) <= MAX_SIZE, 'SIZE_LIMIT', 'ZIP exceeds size limit', path)
+    require(isinstance(expected, str) and DIGEST.fullmatch(expected),
+            'INVALID_DIGEST', 'Expected trusted lowercase SHA-256 digest', path)
+    require(digest(data) == expected, 'HASH_MISMATCH', 'Archive SHA-256 differs from expected digest', path)
+
+
+class Budget:
+    def __init__(self):
+        self.compressed = self.expanded = self.entries = 0
+
+    def archive(self, size):
+        self.compressed += size
+        require(self.compressed <= MAX_SIZE, 'SIZE_LIMIT', 'Cumulative release archives exceed size limit')
+
+    def charge(self, size, entries):
+        self.expanded += size
+        self.entries += entries
+        require(self.expanded <= 64 * 1024 * 1024 and self.entries <= 8000,
+                'SIZE_LIMIT', 'Cumulative ZIP expansion exceeds limits')
+
+
+def lock_for(root,found,hashes=None):
     reachable=set()
     def collect(m):
         for d in edges(m):
             k=key(d)
             if k not in reachable: reachable.add(k); collect(found[k][0])
     collect(root)
-    return {'ois_version':'0.1.0','root':identity(root),'packages':[dict(identity(found[k][0]),sha256=digest(found[k][1]),dependencies=edges(found[k][0])) for k in sorted(reachable)]}
+    return {'ois_version': OIS_VERSION, 'root': identity(root), 'packages': [
+        dict(identity(found[k][0]), sha256=hashes[k] if hashes is not None else digest(found[k][1]),
+             dependencies=edges(found[k][0])) for k in sorted(reachable)
+    ]}
+
+
+def verify_lock(files, expected, required):
+    if LOCK not in files:
+        require(not required, 'LOCK_MISMATCH', 'Missing published lockfile', LOCK)
+        return
+    actual = load_yaml(files[LOCK], LOCK)
+    require(actual == expected, 'LOCK_MISMATCH', 'Lockfile disagrees with resolved graph', LOCK)
+
+
+def yaml_bytes(value, path):
+    result = bytearray()
+    for part in json.JSONEncoder(ensure_ascii=False, separators=(',', ':')).iterencode(value):
+        result.extend(part.encode('utf-8'))
+        require(len(result) < MAX_YAML_BYTES, 'SIZE_LIMIT', 'Generated YAML exceeds the byte limit', path)
+    return bytes(result) + b'\n'
+
+def cache_records(cache):
+    path = Path(cache) / 'index.json'
+    try:
+        data = read_bounded(path, MAX_YAML_BYTES)
+    except FileNotFoundError:
+        return {}
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError('Duplicate JSON field')
+        return fields
+
+    try:
+        index = json.loads(decode(data, path, 'INVALID_CACHE'), object_pairs_hook=unique_fields)
+    except (ValueError, RecursionError) as cause:
+        raise OISError('INVALID_CACHE', 'Invalid cache index', path) from cause
+    require(isinstance(index, list), 'INVALID_CACHE', 'Expected a list of cache records', path)
+    records = {}
+    for entry in index:
+        require(isinstance(entry, dict) and set(entry) == {'id', 'version', 'sha256'} and
+                all(isinstance(v, str) for v in entry.values()) and DIGEST.fullmatch(entry['sha256']) and
+                key(entry) not in records, 'INVALID_CACHE', 'Invalid or duplicate cache record', path)
+        records[key(entry)] = entry['sha256']
+    return records
+
 
 def cache_fetch(cache):
-    cache=Path(cache)
-    index=json.loads((cache/'index.json').read_text()) if (cache/'index.json').exists() else []
-    records={key(r):r['sha256'] for r in index}
+    cache = Path(cache)
+    records = cache_records(cache)
+
     def fetch(k):
-        require(k in records,'DEPENDENCY_NOT_FOUND',str(k)); h=records[k]
-        require(bool(re.fullmatch('[a-f0-9]{64}',h)),'INVALID_CACHE','digest')
-        p=cache/(h+'.zip'); require(p.is_file() and not p.is_symlink(),'DEPENDENCY_NOT_FOUND',str(k)); data=p.read_bytes()
-        require(digest(data)==h,'HASH_MISMATCH',str(k)); return data
+        h = records.get(k)
+        if h is None:
+            return None
+        try:
+            return TrustedRelease(read_bounded(cache / (h + '.zip')), h)
+        except FileNotFoundError:
+            return None
+
     return fetch
 
-def release(path,cache):
-    files=read_source(path); root,found,warnings=resolve(files,cache_fetch(cache)); lock=lock_for(root,found)
-    if edges(root):
-        if 'idea.lock.yaml' in files: require(load_yaml(files['idea.lock.yaml'].decode())==lock,'LOCK_MISMATCH','root lockfile')
-        files['idea.lock.yaml']=yaml.safe_dump(lock,sort_keys=False).encode()
-    return zip_bytes(files),root,found,warnings
+def build_release(files, fetch, budget):
+    check_files(files)
+    files = dict(files)
+    root, found, warnings = _resolve(files, fetch, budget)
+    if edges(root) and LOCK not in files:
+        files[LOCK] = yaml_bytes(lock_for(root, found), LOCK)
+    budget.charge(*check_files(files))
+    data = zip_bytes(files)
+    budget.archive(len(data))
+    return data, root, found, [*warnings, dict(LICENSE_WARNING)]
 
-def bundle(path,cache):
-    data,root,found,warnings=release(path,cache)
-    manifest={'ois_version':'0.1.0','root':dict(identity(root),sha256=digest(data),path='packages/root.zip'),'packages':[]}; files={'packages/root.zip':data}
-    for k,(m,b) in sorted(found.items()):
-        h=digest(b); p=f'packages/{h}.zip'; files[p]=b; manifest['packages'].append(dict(identity(m),sha256=h,path=p))
-    files['bundle.yaml']=yaml.safe_dump(manifest,sort_keys=False).encode(); return zip_bytes(files),warnings
 
-def verify_bundle(path):
-    files=read_zip(Path(path).read_bytes()); require('bundle.yaml' in files,'MISSING_FILE','bundle.yaml'); m=load_yaml(files['bundle.yaml'].decode())
-    require(isinstance(m,dict) and m.get('ois_version')=='0.1.0','INVALID_BUNDLE','manifest')
-    records={}; declared={'bundle.yaml'}
-    for r in [m['root']]+m['packages']:
-        k=key(r); p=r['path']; safe_path(p); require(k not in records and p not in declared,'INVALID_BUNDLE','duplicate entry'); require(p in files and digest(files[p])==r['sha256'],'HASH_MISMATCH',p); records[k]=files[p]; declared.add(p)
-    require(set(files)==declared,'INVALID_BUNDLE','undeclared files')
-    rootfiles=read_zip(records[key(m['root'])]); require(key(metadata(rootfiles))==key(m['root']),'IDENTITY_MISMATCH','root')
-    def fetch(k):
-        require(k in records,'DEPENDENCY_NOT_FOUND',str(k)); return records[k]
-    root,found,warnings=resolve(rootfiles,fetch)
-    require(set(records)=={key(root)}|set(found),'INVALID_BUNDLE','extra packages')
-    if edges(root): require('idea.lock.yaml' in rootfiles and load_yaml(rootfiles['idea.lock.yaml'].decode())==lock_for(root,found),'LOCK_MISMATCH','root')
-    return {'valid':True,'root':identity(root),'dependencies':len(found),'warnings':warnings+['LICENSE_REVIEW_REQUIRED','Bundle integrity is internal; publisher authenticity is not established']}
+def release(path, cache):
+    return build_release(read_source(path), cache_fetch(cache), Budget())
+
+
+def verify_release(source, expected_sha256, fetch=None):
+    data = source if isinstance(source, bytes) else read_bounded(Path(source))
+    return _verify_release(data, expected_sha256, fetch, Budget())
+
+
+def _verify_release(data, expected_sha256, fetch, budget):
+    budget.archive(len(data))
+    check_digest(data, expected_sha256, 'root')
+    root, found, warnings = _resolve(read_zip(data, budget.charge), fetch, budget, published=True)
+    return root, found, [*warnings, dict(LICENSE_WARNING)]
+
+
+def archive_path(sha256):
+    return f'packages/{sha256}.zip'
+
+def bundle(path, cache):
+    budget = Budget()
+    data, root, found, warnings = build_release(read_source(path), cache_fetch(cache), budget)
+    return _bundle(data, root, found, budget), warnings
+
+
+def bundle_from_release(source, expected_sha256, fetch=None):
+    """Verify a published release and preserve the exact root and dependency ZIP bytes."""
+    data = source if isinstance(source, bytes) else read_bounded(Path(source))
+    budget = Budget()
+    root, found, warnings = _verify_release(data, expected_sha256, fetch, budget)
+    return _bundle(data, root, found, budget), warnings
+
+
+def _bundle(data, root, found, budget):
+    manifest = {'ois_version': OIS_VERSION, 'root': dict(identity(root), sha256=digest(data), path=ROOT), 'packages': []}
+    files = {ROOT: data}
+    for _, (m, data) in sorted(found.items()):
+        h = digest(data)
+        name = archive_path(h)
+        files[name] = data
+        manifest['packages'].append(dict(identity(m), sha256=h, path=name))
+    files[MANIFEST] = yaml_bytes(manifest, MANIFEST)
+    budget.charge(*check_files(files))
+    return zip_bytes(files)
+
+
+def manifest_record(record, root=False):
+    require(isinstance(record, dict) and set(record) == {'id', 'version', 'sha256', 'path'} and
+            all(isinstance(v, str) for v in record.values()) and DIGEST.fullmatch(record['sha256']),
+            'INVALID_BUNDLE', 'Invalid manifest archive record', MANIFEST)
+    path = record['path']
+    safe_path(path)
+    require(path == (ROOT if root else archive_path(record['sha256'])),
+            'INVALID_BUNDLE', 'Noncanonical bundle archive path', path)
+    return record
+
+def verify_bundle(source, expected_sha256=None):
+    data = source if isinstance(source, bytes) else read_bounded(Path(source))
+    if expected_sha256 is not None:
+        check_digest(data, expected_sha256, MANIFEST)
+    budget = Budget()
+    files = read_zip(data, budget.charge)
+    require(MANIFEST in files, 'MISSING_FILE', 'Missing bundle manifest', MANIFEST)
+    m = load_yaml(files[MANIFEST], MANIFEST)
+    require(isinstance(m, dict) and set(m) == {'ois_version', 'root', 'packages'} and
+            m['ois_version'] == OIS_VERSION and isinstance(m['packages'], list),
+            'INVALID_BUNDLE', 'Invalid bundle manifest', MANIFEST)
+    require(len(m['packages']) <= MAX_RELEASES, 'SIZE_LIMIT', 'Too many package records', MANIFEST)
+    root_record = manifest_record(m['root'], root=True)
+    records, declared = {}, {MANIFEST}
+    for record in [root_record, *(manifest_record(item) for item in m['packages'])]:
+        k, path = key(record), record['path']
+        require(k not in records and path not in declared, 'INVALID_BUNDLE', 'Duplicate archive or identity/version', path)
+        require(path in files, 'MISSING_FILE', 'Missing declared package archive', path)
+        records[k] = TrustedRelease(files[path], record['sha256'])
+        declared.add(path)
+    require(set(files) == declared, 'INVALID_BUNDLE', 'Undeclared files in bundle', MANIFEST)
+    root_bytes = files[ROOT]
+    budget.archive(len(root_bytes))
+    check_digest(root_bytes, root_record['sha256'], ROOT)
+    root_files = read_zip(root_bytes, budget.charge)
+    require(key(metadata(root_files)) == key(root_record), 'IDENTITY_MISMATCH', 'Bundle manifest disagrees with root identity', ROOT)
+    root, found, warnings = _resolve(root_files, records.get, budget, published=True)
+    require(set(records) == {key(root)} | set(found), 'INVALID_BUNDLE', 'Bundle has unreachable packages', MANIFEST)
+    warnings.append(dict(LICENSE_WARNING))
+    if expected_sha256 is None:
+        warnings.append(diagnostic('INTERNAL_INTEGRITY_ONLY', MANIFEST, 'No independently trusted bundle digest was checked.'))
+    return {'valid': True, 'root': identity(root), 'dependencies': len(found), 'manifest': m, 'warnings': warnings, 'errors': []}

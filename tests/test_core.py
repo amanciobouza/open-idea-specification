@@ -15,7 +15,7 @@ class Tests(unittest.TestCase):
     def test_missing(self):
         with self.assertRaisesRegex(OISError,'DEPENDENCY_NOT_FOUND'): resolve(self.c,cache_fetch(self.p))
     def test_traversal(self):
-        with self.assertRaisesRegex(OISError,'UNSAFE_PATH'): read_zip(zip_bytes({'../bad':b'x'}))
+        with self.assertRaisesRegex(OISError,'UNSAFE_PATH'): zip_bytes({'../bad':b'x'})
     def test_bundle(self):
         b,m,_,_=release(BASE/'examples/address-book',self.p); h=digest(b); (self.p/(h+'.zip')).write_bytes(b); (self.p/'index.json').write_text(json.dumps([dict(identity(m),sha256=h)]))
         out,w=bundle(BASE/'examples/simple-crm',self.p); f=self.p/'bundle.zip'; f.write_bytes(out); self.assertEqual(verify_bundle(f)['dependencies'],1)
@@ -23,7 +23,8 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(OISError,'HASH_MISMATCH'): bundle(BASE/'examples/simple-crm',self.p)
     def test_contract(self):
         bad={'IDEA.md':self.a['IDEA.md'].replace(b'contact-management',b'other')}
-        with self.assertRaisesRegex(OISError,'CONTRACT_MISMATCH'): resolve(self.c,lambda k:zip_bytes(bad))
+        data = zip_bytes(bad)
+        with self.assertRaisesRegex(OISError,'CONTRACT_MISMATCH'): resolve(self.c,lambda k:TrustedRelease(data, digest(data)))
     def test_cycle(self):
         m=metadata(self.a); m['dependencies']=[dict(identity(m),alias='self')]; f={'IDEA.md':('---\n'+yaml.safe_dump(m)+'---\nbody').encode()}
         with self.assertRaisesRegex(OISError,'DEPENDENCY_CYCLE'): resolve(f,lambda k:zip_bytes(f))

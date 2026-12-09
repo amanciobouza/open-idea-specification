@@ -1,0 +1,9 @@
+[
+  {"name": "complete bundle with independently trusted digest", "operation": "none"},
+  {"name": "missing declared dependency", "operation": "missing", "error": "MISSING_FILE"},
+  {"name": "undeclared archive member", "operation": "undeclared", "error": "INVALID_BUNDLE"},
+  {"name": "duplicate manifest record", "operation": "duplicate", "error": "INVALID_BUNDLE"},
+  {"name": "noncanonical root path", "operation": "root-path", "error": "INVALID_BUNDLE"},
+  {"name": "dependency archive differs from its digest", "operation": "mismatch", "error": "HASH_MISMATCH"},
+  {"name": "trusted outer digest mismatch", "operation": "outer-digest", "error": "HASH_MISMATCH"}
+]

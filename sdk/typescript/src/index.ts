@@ -8,7 +8,7 @@ export {
   type TrustedFetch, type TrustedRelease,
 } from './resolver.js';
 export {
-  createRelease, verifyRelease, createBundle, verifyBundle,
+  createRelease, verifyRelease, createBundle, createBundleFromRelease, verifyBundle,
   type ArchiveRecord, type BuiltBundle, type BuiltRelease, type BundleManifest, type VerifiedBundle,
 } from './distribution.js';
 export { writeArchive, type Files } from './zip.js';
