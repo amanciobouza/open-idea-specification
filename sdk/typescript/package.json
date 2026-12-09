@@ -25,7 +25,6 @@
   "dependencies": {
     "bcp-47": "3.0.1",
     "pako": "3.0.3",
-    "unicode-case-folding": "2.1.0",
     "yaml": "2.9.1"
   },
   "devDependencies": {

@@ -37,6 +37,8 @@ await copyFile(new URL('LICENSES/Apache-2.0.txt', root), 'dist/LICENSE');
 const bundled = new Set(Object.keys(metafile.inputs)
   .map(path => /(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(path)?.[1]).filter(Boolean));
 const notices = [];
+const unicodeLicense = await readFile(new URL('ois/data/unicode-license-v3.txt', root), 'utf8');
+notices.push(`=== Unicode Character Database 17.0.0 — CaseFolding.txt ===\n${unicodeLicense.trim()}`);
 for (const name of [...bundled].sort()) {
   const dir = `node_modules/${name}`;
   const files = (await readdir(dir)).filter(file => /^(licen[cs]e|notice|copying)(\.|$)/i.test(file));

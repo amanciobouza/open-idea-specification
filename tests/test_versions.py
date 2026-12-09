@@ -3,7 +3,7 @@ import unittest
 
 from ois.core import (
     Budget, OISError, build_release, bundle_from_release, digest, identity,
-    lock_for, metadata, read_zip, resolve, verify_bundle, zip_bytes,
+    lock_for, metadata, read_zip, resolve, verify_bundle, verify_release, zip_bytes,
 )
 
 from tests.test_distribution import BASE, source, trusted
@@ -59,3 +59,26 @@ class FormatVersionTests(unittest.TestCase):
         root = source('root', ['a-child', 'z-branch'], ois_version='1.0.0')
         with self.assertRaisesRegex(OISError, '^FORMAT_VERSION_CONFLICT:'):
             resolve(root, lambda key: packages[key[0]])
+
+    def test_migration_regenerates_only_the_new_release_lock(self):
+        leaf = trusted(source('leaf'))
+        fetch = lambda key: leaf if key == ('https://example.org/leaf', '1.0.0') else None
+        legacy, _, _, _ = build_release(source('root', ['leaf']), fetch, Budget())
+        legacy_digest = digest(legacy)
+        files = read_zip(legacy)
+        front, body = files['IDEA.md'].split(b'\n---\n', 1)
+        meta = json.loads(front.removeprefix(b'---\n'))
+        meta.update(ois_version='1.0.0', version='1.1.0')
+        files['IDEA.md'] = b'---\n' + json.dumps(meta).encode() + b'\n---\n' + body
+        with self.assertRaisesRegex(OISError, '^LOCK_MISMATCH:'):
+            build_release(files, fetch, Budget())
+        del files['idea.lock.yaml']
+        current, _, _, _ = build_release(files, fetch, Budget())
+        self.assertEqual(verify_release(legacy, legacy_digest, fetch)[0]['version'], '1.0.0')
+        self.assertEqual(verify_release(current, digest(current), fetch)[0]['version'], '1.1.0')
+        packed, _ = bundle_from_release(current, digest(current), fetch)
+        enclosed = read_zip(packed)
+        self.assertEqual(enclosed['packages/root.zip'], current)
+        self.assertEqual(enclosed[f'packages/{leaf.sha256}.zip'], leaf.bytes)
+        self.assertEqual(json.loads(read_zip(current)['idea.lock.yaml'])['ois_version'], '1.0.0')
+        self.assertEqual(json.loads(read_zip(legacy)['idea.lock.yaml'])['ois_version'], '0.1.0')

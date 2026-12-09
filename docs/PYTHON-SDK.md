@@ -41,8 +41,11 @@ continues to create 0.1 documents. The SDK selects the format from `IDEA.md`;
 generated locks and bundle manifests follow the root format. A 1.0 draft may
 use already published 0.1 dependencies without rewriting their archives, but
 a 0.1 parent cannot use a 1.0 dependency. For a 0.1 draft migration, explicitly
-change the format marker and regenerate the draft lock; do not change an
-existing published archive. See the [1.0 working draft](OIS-1.0-CONFORMANCE.md).
+change the format marker, remove the old lock from that draft and regenerate
+it. To migrate a published idea, work in a new draft with a new idea version;
+do not change an existing published archive. The 1.0 draft checks RFC 5646
+syntax offline and shares the pinned ZIP path collision rules with TypeScript.
+See the [1.0 working draft](OIS-1.0-CONFORMANCE.md).
 
 ## Trust and limitations
 
