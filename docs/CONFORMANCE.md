@@ -25,3 +25,20 @@ also checks cross-language bundle verification, preservation of a published
 ZIP, and execution of the SDK inside `workerd`. Run both suites before
 releasing; green tests do not establish production hardening or replace an
 independent review. The registry, hosting and commercial platform are out of scope.
+
+## Bounded generated tests
+
+Both test suites also consume the same generated, offline corpus. Fixed
+seeds produce small 0.1 and draft 1.0 Markdown documents, ZIP payloads and
+acyclic dependency graphs. The tests check single-byte mutations, structured
+rejection of invalid documents and truncated ZIPs, exact ZIP round trips, graph closure,
+fetch deduplication, rejection of missing releases or wrong trusted digests,
+and preservation of enclosed archive bytes. No input content is executed,
+extracted to a host filesystem, or sent to a deployed service.
+
+Run the normal SDK test commands to include the corpus. Use
+`python -m tests.compat_corpus` to inspect the generated fixtures; a failed
+test identifies its seed and sample. For a larger campaign, keep limits on
+input size and iterations, and add minimized non-sensitive regressions as
+fixtures. This suite is repeatable generative smoke coverage, not an
+exhaustive fuzzer or an independent security audit.
