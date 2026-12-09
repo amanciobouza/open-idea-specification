@@ -1,6 +1,6 @@
 import { ZStream, Z_FINISH, Z_OK, Z_STREAM_END, zlibInflate, zlibInflateEnd, zlibInflateInit2 } from 'pako';
-import { caseFold } from 'unicode-case-folding';
 import { check } from './errors.js';
+import { foldPathSegment } from './text-profile.js';
 import { decode, encode } from './text.js';
 
 export type Files = ReadonlyMap<string, Uint8Array>;
@@ -28,11 +28,11 @@ class Paths {
     this.pathBytes += length;
     check(length <= 4096 && parts.length <= 64 && this.pathBytes <= 256 * 1024,
       'SIZE_LIMIT', path, 'Archive paths exceed limits');
-    for (let i = 0, prefix = ''; i < parts.length; i++) {
+    for (let i = 0, prefix = '', key = ''; i < parts.length; i++) {
       prefix += (i ? '/' : '') + parts[i];
+      key += (i ? '/' : '') + foldPathSegment(parts[i]);
       const explicit = i + 1 === parts.length;
       const directory = !explicit || dir;
-      const key = caseFold(prefix);
       const previous = this.seen.get(key);
       check(!previous || (previous.path === prefix && previous.dir && directory && !(explicit && previous.explicit)),
         'UNSAFE_PATH', path, 'Duplicate, case-colliding or conflicting archive path');

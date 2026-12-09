@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createBundle, readArchive, resolve, verifyBundle, writeArchive } from '../dist/index.js';
+import {
+  createBundle, createBundleFromRelease, createRelease, readArchive, resolve,
+  verifyBundle, verifyRelease, writeArchive,
+} from '../dist/index.js';
 import { code, decode, edge, encode, fixture, id, source, unverifiedRelease } from './helpers.mjs';
 
 for (const spec of fixture('v1-version-cases.json')) {
@@ -53,4 +56,25 @@ test('format checks also apply to a previously resolved dependency', async () =>
   const root = source('root', { ois_version: '1.0.0', dependencies: [edge('child', 'a'), edge('branch', 'z')] });
   await assert.rejects(resolve(root, ({ id: requested }) => requested === id('child') ? child : branch),
     code('FORMAT_VERSION_CONFLICT'));
+});
+
+test('migration regenerates only the new release lock and preserves published archives', async () => {
+  const leaf = await createRelease(source('leaf'));
+  const fetch = ({ id: requested, version }) => requested === id('leaf') && version === '1.0.0' ? leaf : undefined;
+  const legacy = await createRelease(source('root', { dependencies: [edge('leaf')] }), fetch);
+  const files = readArchive(legacy.bytes);
+  const [opening, front, closing, ...body] = decode(files.get('IDEA.md')).split('\n');
+  const metadata = { ...JSON.parse(front), ois_version: '1.0.0', version: '1.1.0' };
+  files.set('IDEA.md', encode([opening, JSON.stringify(metadata), closing, ...body].join('\n')));
+  await assert.rejects(createRelease(files, fetch), code('LOCK_MISMATCH'));
+  files.delete('idea.lock.yaml');
+  const current = await createRelease(files, fetch);
+  assert.equal((await verifyRelease(legacy.bytes, legacy.sha256, fetch)).lock.root.version, '1.0.0');
+  assert.equal((await verifyRelease(current.bytes, current.sha256, fetch)).lock.root.version, '1.1.0');
+  const bundle = await createBundleFromRelease(current.bytes, current.sha256, fetch);
+  const enclosed = readArchive(bundle.bytes);
+  assert.deepEqual(enclosed.get('packages/root.zip'), current.bytes);
+  assert.deepEqual(enclosed.get(`packages/${leaf.sha256}.zip`), leaf.bytes);
+  assert.equal(JSON.parse(decode(readArchive(current.bytes).get('idea.lock.yaml'))).ois_version, '1.0.0');
+  assert.equal(JSON.parse(decode(readArchive(legacy.bytes).get('idea.lock.yaml'))).ois_version, '0.1.0');
 });

@@ -4,6 +4,7 @@ import validateV1 from '../.generated/idea-v1.mjs';
 import { check, licenseWarning, OISError, type Diagnostic } from './errors.js';
 import { checkFormat, OIS_VERSION_1_0, type OisVersion } from './format.js';
 import { decode, encode, MAX_IDEA_BYTES, MAX_YAML_BYTES, parseYaml } from './text.js';
+import { MAX_LANGUAGE_LENGTH, v1LanguageSyntax } from './text-profile.js';
 import { checkFiles, safePath, type Files } from './zip.js';
 
 export interface Identity { id: string; version: string }
@@ -54,6 +55,8 @@ export function parseIdea(bytes: Uint8Array): IdeaDocument {
   let validateSchema = validateLegacy;
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     if (value.ois_version === OIS_VERSION_1_0) validateSchema = validateV1;
+    check(typeof value.language !== 'string' || value.language.length <= MAX_LANGUAGE_LENGTH,
+      'SIZE_LIMIT', '/language', 'Language tag exceeds limit');
     // The schema's deep uniqueItems checks are quadratic for object arrays.
     for (const field of ['authors', 'contributors', 'dependencies', 'bindings']) {
       const fieldValue = value[field];
@@ -91,10 +94,13 @@ export function parseIdea(bytes: Uint8Array): IdeaDocument {
     }
   }
   if (metadata.language !== undefined) {
-    check(metadata.language.length <= 255, 'SIZE_LIMIT', '/language', 'Language tag exceeds limit');
-    let issue: string | undefined;
-    const tag = parseLanguage(metadata.language, { onmessage: ({ reason }) => { issue ??= reason; } });
-    check(tag && !issue, 'INVALID_METADATA', '/language', issue ?? 'Invalid BCP 47 language tag');
+    if (metadata.ois_version === OIS_VERSION_1_0) {
+      check(v1LanguageSyntax(metadata.language), 'INVALID_METADATA', '/language', 'Invalid BCP 47 language tag');
+    } else {
+      let issue: string | undefined;
+      const tag = parseLanguage(metadata.language, { onmessage: ({ reason }) => { issue ??= reason; } });
+      check(tag && !issue, 'INVALID_METADATA', '/language', issue ?? 'Invalid BCP 47 language tag');
+    }
   }
   check(metadata.derived_from?.id !== metadata.id, 'INVALID_METADATA', '/derived_from/id',
     'A fork must have a different identity from its parent');

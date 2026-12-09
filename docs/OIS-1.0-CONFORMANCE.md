@@ -26,9 +26,27 @@ MUST, SHOULD and MAY below describe the proposed requirements for 1.0.
   parent to a newer-format child. The format selector is not part of the
   dependency key.
 - Drafts can be explicitly migrated by updating the format marker and
-  regenerating the lockfile with the 1.0 tools. A migration of already
-  published content requires a new idea version and new release digest. It
-  MUST NOT rewrite an existing release or recalculate its recorded digest.
+  regenerating the lockfile with the 1.0 tools. A supplied 0.1 lock is not
+  silently replaced; a user must remove it from the new draft before
+  generating the 1.0 lock. Migration of already published content requires
+  copying it into a new draft with a new idea version and publishing new ZIP
+  bytes with their own digest. It MUST NOT rewrite the existing release or
+  replace its recorded digest.
+
+## Language tags
+
+If present, `language` MUST be a well-formed [RFC 5646](https://www.rfc-editor.org/rfc/rfc5646)
+tag of at most 255 ASCII bytes. This includes standalone private-use tags and
+all grandfathered tags. Duplicate variants and extension singleton keys are
+forbidden, ignoring ASCII case. Preserve the submitted spelling. Conformance
+does not depend on access to the IANA Language Subtag Registry, on a registry
+snapshot, on a preferred-value rewrite, or on the contents of private-use and
+extension payloads beyond RFC 5646 syntax. A syntactically acceptable tag does
+not prove the stated language or the registration of individual subtags.
+
+The 0.1 metadata schema and legacy language policy remain unchanged. The
+reference SDKs have common [language fixtures](../tests/fixtures/v1-language-cases.json)
+for the 1.0 grammar, limits and preservation of spelling.
 
 ## Lockfile and bundle manifest
 
@@ -78,14 +96,23 @@ that override paths or encode links are not part of this profile.
 
 Names are case-sensitive for lookup. ASCII names may omit the UTF-8 flag;
 non-ASCII names MUST be valid UTF-8 with the flag set. Files and directory
-prefixes MUST NOT collide under Unicode default full case folding (no locale
-or normalization). Empty, `.` and `..` segments, absolute paths, backslashes,
+prefixes MUST NOT collide under **Unicode 17.0.0 default full case folding**:
+use status C and F from [CaseFolding.txt](https://www.unicode.org/Public/17.0.0/ucd/CaseFolding.txt),
+with no Turkic tailoring, normalization, or filesystem-specific rules.
+Names and file references MUST NOT be rewritten with the folded value.
+Empty, `.` and `..` segments, absolute paths, backslashes,
 colons, ASCII control characters, and links or special files are forbidden.
 Directories may be implied; explicit directory entries use a single trailing
 slash and are empty. An explicit file cannot be a directory prefix. Packages
 are processed as data; conformance does not require extraction to a host
-filesystem. The Unicode data version and cross-platform filename policy
-must be pinned and tested before the release candidate.
+filesystem or guarantee that distinct archive names are distinct on any
+specific filesystem. The development SDKs share a
+[pinned data table](../ois/data/unicode-casefold-17.0.0.json) for both archive
+formats, so a legacy ZIP with names that collide under this version is
+rejected rather than renamed or repacked. The
+[generator](../scripts/generate_casefold.py) records and checks the upstream
+input digest; the [Unicode license](../ois/data/unicode-license-v3.txt)
+applies to the folding data.
 
 “Canonical ZIP” means the exact bytes distributed for one release, **not** a
 unique encoding every ZIP writer must produce. A bundle MUST copy each
@@ -116,10 +143,10 @@ the format does not automate legal clearance.
 ## Before a release candidate
 
 - Review and freeze the 1.0 schemas and the version-dispatch implementation.
-  Add end-to-end migration fixtures for existing drafts and published releases.
-- Pin the Unicode case-folding behavior and resolve the BCP 47 validation
-  policy. Add shared archive fixtures for header/descriptor boundaries,
-  aggregate limits, mixed graphs and exact byte preservation.
+  Confirm the language and Unicode rules against real documents in the pilot.
+- Expand shared archive fixtures for header/descriptor boundaries and aggregate
+  limits. Existing interoperability cases cover mixed graphs and exact byte
+  preservation, and migration tests cover replacing stale draft locks.
 - Document the 1.x compatibility and change policy; run an independent
   security review and bounded fuzzing of parser and graph inputs.
 - Exercise the RC with an external pilot; verify all required CI on the

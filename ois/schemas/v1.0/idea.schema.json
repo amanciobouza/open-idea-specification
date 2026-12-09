@@ -16,7 +16,7 @@
     "authors": { "type": "array", "items": { "$ref": "#/$defs/actor" }, "uniqueItems": true },
     "contributors": { "type": "array", "items": { "$ref": "#/$defs/actor" }, "uniqueItems": true },
     "tags": { "$ref": "#/$defs/uniqueText" },
-    "language": { "type": "string", "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*(?![\\s\\S])" },
+    "language": { "type": "string", "maxLength": 255, "pattern": "^[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*(?![\\s\\S])" },
     "status": { "enum": ["concept", "draft", "specified", "implemented", "validated"] },
     "created": { "type": "string", "format": "date" },
     "repository": { "$ref": "#/$defs/id" },

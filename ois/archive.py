@@ -7,6 +7,7 @@ import zipfile
 import zlib
 
 from .errors import OISError, require
+from .text_profile import fold_path_segment
 
 MAX_SIZE = 32 * 1024 * 1024
 MAX_ENTRIES = 1000
@@ -31,12 +32,13 @@ class Paths:
         self.size += length
         require(length <= 4096 and len(parts) <= 64 and self.size <= 256 * 1024,
                 'SIZE_LIMIT', 'Archive paths exceed limits', path)
-        prefix = ''
+        prefix = key = ''
         for i, part in enumerate(parts, 1):
             prefix = f'{prefix}/{part}' if prefix else part
+            folded = fold_path_segment(part)
+            key = f'{key}/{folded}' if key else folded
             explicit = i == len(parts)
             is_dir = not explicit or directory
-            key = prefix.casefold()
             previous = self.seen.get(key)
             require(previous is None or (
                 previous[:2] == (prefix, True) and is_dir and not (previous[2] and explicit)

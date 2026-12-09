@@ -105,17 +105,16 @@ node sdk/typescript/cli.mjs verify-bundle path/to/bundle.zip
   expansion (including the outer bundle when present). These are SDK resource
   limits, not changes to the wire format or guarantees of a particular Worker plan's
   capacity. Set tighter limits at public ingress if necessary.
-- BCP 47 grammar is checked within the normative schema's lexical profile;
-  IANA registry membership is not checked offline. Neither SDK normalizes IDs
-  or versions. See [standalone conformance](CONFORMANCE.md) for the shared checks.
+- The 1.0 draft checks RFC 5646 well-formedness offline, including grandfathered
+  and private-use tags. The 0.1 language profile is unchanged. Neither SDK
+  checks IANA membership or normalizes IDs, versions or tags. Archive name
+  collisions use the same pinned Unicode 17.0.0 table as Python, without
+  normalization or filesystem-specific rules.
 
 ### Specification follow-up proposals (not implemented)
 
 The 0.1 Markdown and schema are unchanged. For the 1.0 review:
 
-- Decide whether the schema should admit private-use-only and grandfathered
-  language tags that its current pattern excludes, and define what an offline
-  BCP 47 registry check should require.
 - Define a normative interoperable ZIP feature baseline and resource profiles.
   The current readers share a bounded stored/DEFLATE profile; its limits are SDK
   policy, not normative ZIP requirements.

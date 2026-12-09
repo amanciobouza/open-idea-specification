@@ -1,0 +1,17 @@
+[
+  {"name": "ordinary language, script and region", "tag": "zh-Hant-TW"},
+  {"name": "standalone private-use tag", "tag": "x-OIS-a", "legacyError": "INVALID_METADATA"},
+  {"name": "grandfathered irregular tag", "tag": "I-KLINGON", "legacyError": "INVALID_METADATA"},
+  {"name": "irregular tag with alphabetic prefix", "tag": "en-GB-oed"},
+  {"name": "synthetic subtags checked without a register lookup", "tag": "aaa-bbb-ccc-ddd-Latn-419-1901-a-example-x-a"},
+  {"name": "digit singleton and private-use payload", "tag": "en-0-data-x-0-0"},
+  {"name": "private-use payload is mandatory", "tag": "en-x", "error": "INVALID_METADATA"},
+  {"name": "grandfathered tag cannot take suffixes", "tag": "i-klingon-US", "error": "INVALID_METADATA"},
+  {"name": "duplicate case-insensitive variant", "tag": "sl-rozaj-ROZAJ", "error": "INVALID_METADATA"},
+  {"name": "duplicate case-insensitive extension", "tag": "en-a-foo-A-bar", "error": "INVALID_METADATA"},
+  {"name": "region cannot come after a variant", "tag": "en-variant-US", "error": "INVALID_METADATA"},
+  {"name": "underscore is not a BCP 47 separator", "tag": "en_US", "error": "INVALID_METADATA"},
+  {"name": "non-ASCII letters are not accepted", "tag": "en-\u212aZ", "error": "INVALID_METADATA"},
+  {"name": "bounded private-use tag at 255 bytes", "tag": "x-", "length": 255},
+  {"name": "tag exceeds 255 bytes", "tag": "x-", "length": 256, "error": "SIZE_LIMIT"}
+]

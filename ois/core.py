@@ -15,6 +15,7 @@ from rfc3986_validator import validate_rfc3986
 
 from .archive import MAX_ENTRIES, MAX_SIZE, Paths, check_files, is_reparse, read_bounded, read_zip, safe_path, zip_bytes
 from .errors import OISError, diagnostic, require
+from .text_profile import MAX_LANGUAGE_LENGTH, v1_language_syntax
 
 OIS_VERSION = '0.1.0'
 OIS_VERSION_1_0 = '1.0.0'
@@ -205,6 +206,9 @@ def parse_idea(data):
     if isinstance(m, dict):
         if m.get('ois_version') == OIS_VERSION_1_0:
             validator = V1_VALIDATORS['idea']
+        language = m.get('language')
+        require(not isinstance(language, str) or len(language) <= MAX_LANGUAGE_LENGTH,
+                'SIZE_LIMIT', 'Language tag exceeds limit', '/language')
         for field in ('authors', 'contributors', 'dependencies', 'bindings'):
             items = m.get(field)
             require(not isinstance(items, list) or len(items) <= 512,
@@ -220,8 +224,8 @@ def parse_idea(data):
         require(STABLE_VERSION.fullmatch(parent['version']), 'INVALID_METADATA', 'Expected exact stable SemVer', '/derived_from/version')
         require('sha256' not in parent or DIGEST.fullmatch(parent['sha256']), 'INVALID_METADATA', 'Invalid digest', '/derived_from/sha256')
     if 'language' in m:
-        require(len(m['language']) <= 255, 'SIZE_LIMIT', 'Language tag exceeds limit', '/language')
-        require(language_syntax(m['language']), 'INVALID_METADATA', 'Invalid BCP 47 syntax', '/language')
+        syntax = v1_language_syntax if m['ois_version'] == OIS_VERSION_1_0 else language_syntax
+        require(syntax(m['language']), 'INVALID_METADATA', 'Invalid BCP 47 syntax', '/language')
     for namespace in m.get('extensions', {}):
         require(NAMESPACE.fullmatch(namespace), 'INVALID_METADATA', 'Expected extension namespace', '/extensions')
     aliases = set()
