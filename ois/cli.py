@@ -8,7 +8,7 @@ import yaml
 
 from .archive import read_bounded, read_zip
 from .core import (
-    OIS_VERSION, OIS_VERSIONS, OISError, bundle, bundle_from_release, cache_fetch, cache_records, check_digest, digest,
+    OIS_VERSION_1_0, OIS_VERSIONS, OISError, bundle, bundle_from_release, cache_fetch, cache_records, check_digest, digest,
     identity, key, lock_for, metadata, read_source, release, resolve, validate, verify_bundle,
     verify_release, yaml_bytes,
 )
@@ -53,8 +53,8 @@ def main():
             a.add_argument('--sha256', required=n in ('cache-add', 'verify-release'))
         if n=='init':
             a.add_argument('--id',required=True)
-            a.add_argument('--ois-version', choices=OIS_VERSIONS, default=OIS_VERSION,
-                           help='Wire format; 1.0.0 is experimental')
+            a.add_argument('--ois-version', choices=OIS_VERSIONS, default=OIS_VERSION_1_0,
+                           help='Wire format for the new idea (default: 1.0.0)')
         if n=='pull': a.add_argument('--version',required=True)
     a=p.parse_args(); cache=Path(a.cache)
     try:

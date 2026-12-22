@@ -1,6 +1,6 @@
 # Proposed roadmap
 
-This is a discussion roadmap, not a release commitment. OIS 0.1 is experimental; the 1.0 standalone profile is a working draft.
+This is a discussion roadmap, not a release commitment. See the [standalone 1.0 specification](OIS-v1.0.md) and the [release checklist](docs/RELEASE.md) for what is needed before a stable tag.
 
 ## Launch readiness
 - [ ] Verify quick start from a clean checkout.

@@ -1,4 +1,4 @@
-# OIS 1.x compatibility policy — proposal
+# OIS 1.x compatibility policy
 
 This policy takes effect with a stable OIS 1.0 release. The current 1.0
 working draft and release candidates may still change. The published 0.1

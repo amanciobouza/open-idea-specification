@@ -1,8 +1,8 @@
 import { check } from './errors.js';
 
-/** The default wire format remains the published 0.1 profile. */
+/** The 0.1 wire marker, retained for consumers of the preview SDK. */
 export const OIS_VERSION = '0.1.0' as const;
-/** Explicit opt-in to the experimental 1.0 wire format. */
+/** The 1.0 standalone wire marker. */
 export const OIS_VERSION_1_0 = '1.0.0' as const;
 export type OisVersion = typeof OIS_VERSION | typeof OIS_VERSION_1_0;
 

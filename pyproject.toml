@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "ois-reference-sdk"
-version = "0.1.0"
+version = "1.0.0"
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
 dependencies = ["PyYAML>=6,<7", "jsonschema>=4,<5", "rfc3986-validator>=0.1,<0.2"]
@@ -11,5 +11,6 @@ dependencies = ["PyYAML>=6,<7", "jsonschema>=4,<5", "rfc3986-validator>=0.1,<0.2
 ois = "ois.cli:main"
 [tool.setuptools]
 packages = ["ois"]
+license-files = ["LICENSE", "LICENSES/Apache-2.0.txt", "ois/data/unicode-license-v3.txt"]
 [tool.setuptools.package-data]
 ois = ["*.json", "schemas/v1.0/*.json", "data/*.json", "data/*.txt"]

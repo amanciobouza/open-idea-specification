@@ -87,3 +87,10 @@ test('repository examples remain valid', () => {
     assert.equal(validate(bytes).valid, true);
   }
 });
+
+test('the new idea template is valid 1.0 metadata', () => {
+  const bytes = readFileSync(new URL('IDEA.template.md', repo));
+  const result = validate(bytes);
+  assert.equal(result.valid, true, JSON.stringify(result));
+  assert.equal(result.metadata.ois_version, '1.0.0');
+});
